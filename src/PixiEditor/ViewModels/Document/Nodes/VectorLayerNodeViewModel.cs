@@ -10,6 +10,7 @@ using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.Shapes.Data;
 using PixiEditor.ChangeableDocument.Changes.Vectors;
 using PixiEditor.Models.DocumentModels.UpdateableChangeExecutors;
+using PixiEditor.Models.DocumentModels.UpdateableChangeExecutors.Features;
 using PixiEditor.Models.Handlers;
 using PixiEditor.UI.Common.Localization;
 using PixiEditor.ViewModels.Document.Properties;
@@ -120,7 +121,8 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
 
     private void DocumentOnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName is nameof(DocumentViewModel.MeasurementConversionData) or nameof(DocumentViewModel.MeasurementUnitBindable))
+        if (e.PropertyName is nameof(DocumentViewModel.MeasurementConversionData)
+            or nameof(DocumentViewModel.MeasurementUnitBindable))
         {
             UpdateProperties();
         }
@@ -145,15 +147,15 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "X",
                     "Y",
                     rectangle.Center,
-                    data => ((RectangleVectorData)data).Center,
-                    (data, value) => ((RectangleVectorData)data).Center = value,
+                    (data, state) => ((RectangleVectorData)data).Center,
+                    (data, value, state) => ((RectangleVectorData)data).Center = value,
                     new VecD(double.NegativeInfinity));
 
                 AddSizeProperty(
                     "Width",
                     "WIDTH",
                     rectangle.Size.X,
-                    (data, value) =>
+                    (data, value, state) =>
                     {
                         var rectangleData = (RectangleVectorData)data;
                         rectangleData.Size = new VecD(value, rectangleData.Size.Y);
@@ -163,7 +165,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "Height",
                     "HEIGHT",
                     rectangle.Size.Y,
-                    (data, value) =>
+                    (data, value, state) =>
                     {
                         var rectangleData = (RectangleVectorData)data;
                         rectangleData.Size = new VecD(rectangleData.Size.X, value);
@@ -176,8 +178,8 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "X",
                     "Y",
                     line.Start,
-                    data => ((LineVectorData)data).Start,
-                    (data, value) => ((LineVectorData)data).Start = value,
+                    (data, state) => ((LineVectorData)data).Start,
+                    (data, value, state) => ((LineVectorData)data).Start = value,
                     new VecD(double.NegativeInfinity));
 
                 AddVectorProperties(
@@ -185,8 +187,8 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "X",
                     "Y",
                     line.End,
-                    data => ((LineVectorData)data).End,
-                    (data, value) => ((LineVectorData)data).End = value,
+                    (data, state) => ((LineVectorData)data).End,
+                    (data, value, state) => ((LineVectorData)data).End = value,
                     new VecD(double.NegativeInfinity));
                 break;
 
@@ -196,18 +198,18 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "X",
                     "Y",
                     ellipse.Center,
-                    data => ((EllipseVectorData)data).Center,
-                    (data, value) => ((EllipseVectorData)data).Center = value,
+                    (data, state) => ((EllipseVectorData)data).Center,
+                    (data, value, state) => ((EllipseVectorData)data).Center = value,
                     new VecD(double.NegativeInfinity));
                 AddVectorProperties("Radius", "RADIUS_X", "RADIUS_Y", ellipse.Radius,
-                    data => ((EllipseVectorData)data).Radius,
-                    (data, value) => ((EllipseVectorData)data).Radius = value);
+                    (data, state) => ((EllipseVectorData)data).Radius,
+                    (data, value, state) => ((EllipseVectorData)data).Radius = value);
                 break;
 
             case TextVectorData text:
                 AddVectorProperties("Position", "POSITION_X", "POSITION_Y", text.Position,
-                    data => ((TextVectorData)data).Position,
-                    (data, value) => ((TextVectorData)data).Position = value);
+                    (data, state) => ((TextVectorData)data).Position,
+                    (data, value, state) => ((TextVectorData)data).Position = value);
                 break;
 
 
@@ -264,8 +266,8 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                 "POINT_X",
                 "POINT_Y",
                 (VecD)point.Position,
-                data => (VecD?)GetPoint(pointIndex, data)?.Position ?? VecD.Zero,
-                (data, value) =>
+                (data, state) => (VecD?)GetPoint(pointIndex, data)?.Position ?? VecD.Zero,
+                (data, value, state) =>
                 {
                     if (data is not PathVectorData pathData) return;
 
@@ -329,8 +331,8 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
 
         AddVectorProperties("Points", "POINTS_X", "POINTS_Y",
             VecD.Zero,
-            data => VecD.Zero,
-            (data, value) =>
+            (data, state) => VecD.Zero,
+            (data, value, state) =>
             {
                 if (data is not PathVectorData pathData) return;
 
@@ -372,10 +374,11 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
 
             if (point.Verb.VerbType == PathVerb.Conic)
             {
-                if(!anyHasConicWeight)
+                if (!anyHasConicWeight)
                 {
                     conicOfFirst = point.Verb.ConicWeight;
                 }
+
                 anyHasConicWeight = true;
                 continue;
             }
@@ -435,8 +438,8 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
     {
         AddVectorProperties(propertyName, localizationKeyX, localizationKeyY,
             VecD.Zero,
-            data => VecD.Zero,
-            (data, value) =>
+            (data, state) => VecD.Zero,
+            (data, value, state) =>
             {
                 if (data is not PathVectorData pathData) return;
 
@@ -521,7 +524,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
             xLocalizationKey,
             yLocalizationKey,
             (VecD)initialValue,
-            data =>
+            (data, state) =>
             {
                 var owner = GetPoint(ownerPointIndex, data);
 
@@ -533,7 +536,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     ? (VecD)value
                     : VecD.Zero;
             },
-            (data, value) =>
+            (data, value, state) =>
             {
                 UpdatePathPoint(data, ownerPointIndex, point =>
                 {
@@ -593,34 +596,34 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         string xLocalizationKey,
         string yLocalizationKey,
         VecD value,
-        Func<ShapeVectorData, VecD> getter,
-        Action<ShapeVectorData, VecD> setter,
+        Func<ShapeVectorData, UpdateState, VecD> getter,
+        Action<ShapeVectorData, VecD, UpdateState> setter,
         VecD? min = null, bool draggerDeltaMode = false)
     {
         AddSizeProperty($"{prefix}X", xLocalizationKey, value.X,
-            (data, x) =>
+            (data, x, state) =>
             {
-                var current = getter(data);
-                setter(data, new VecD(x, current.Y));
+                var current = getter(data, state);
+                setter(data, new VecD(x, current.Y), state);
             }, min?.X ?? 0.00001, draggerDeltaMode);
 
         AddSizeProperty($"{prefix}Y", yLocalizationKey, value.Y,
-            (data, y) =>
+            (data, y, state) =>
             {
-                var current = getter(data);
-                setter(data, new VecD(current.X, y));
+                var current = getter(data, state);
+                setter(data, new VecD(current.X, y), state);
             }, min?.Y ?? 0.00001, draggerDeltaMode);
     }
 
     private void AddSizeProperty(string name, string localizationKey, double value,
-        Action<ShapeVectorData, double> setter, double min = 0.00001, bool draggerDeltaMode = false)
+        Action<ShapeVectorData, double, UpdateState> setter, double min = 0.00001, bool draggerDeltaMode = false)
     {
         properties.Add(name, new SizePropertyViewModel(name, localizationKey, (newValue, state) =>
         {
             var cloned = (ShapeVectorData)GetShapeData(
                 Document.AnimationDataViewModel.ActiveFrameTime).Clone();
 
-            setter(cloned, newValue);
+            setter(cloned, newValue, state);
             UpdateGeometryData(cloned, state);
         }, value)
         {
@@ -648,6 +651,8 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
     {
         if (isUpdatingProperties) return;
 
+        // TODO: Make executors (and overlays) properly respond to geometry changes outside of the executor
+        /*
         bool wasPathOverlayActive = Document.PathOverlayViewModel.IsActive;
         bool wasTransformOverlayActive = Document.TransformViewModel.TransformActive;
         bool wasLineToolActive = Document.LineToolOverlayViewModel.IsEnabled;
@@ -657,19 +662,19 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         Document.TransformViewModel.TransformActive = false;
         Document.LineToolOverlayViewModel.IsEnabled = false;
         Document.TextOverlayViewModel.IsActive = false;
+        */
 
-        if (state is UpdateState.OneShot or UpdateState.Updating)
-        {
-            activePropertyController.AddActions(
-                new SetShapeGeometry_Action(Id, data, VectorShapeChangeType.GeometryData), new EndSetShapeGeometry_Action());
-        }
+        activePropertyController.AddActions(
+            new SetShapeGeometry_Action(Id, data, VectorShapeChangeType.GeometryData) { UpdateableChangeToken = Id });
 
         if (state is UpdateState.OneShot or UpdateState.Finish)
         {
             //Internals.ActionAccumulator.AddFinishedActions(new EndSetShapeGeometry_Action());
+            activePropertyController.AddActions(new EndSetShapeGeometry_Action() { UpdateableChangeToken = Id });
             activePropertyController.MarkObjectFinished(this);
         }
 
+        /*
         if (state == UpdateState.Finish)
         {
             Document.LineToolOverlayViewModel.IsEnabled = wasLineToolActive;
@@ -678,6 +683,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
             Document.TextOverlayViewModel.IsActive = wasTextOverlayActive;
             Document.Tools.UseLastKnownTool();
         }
+    */
     }
 
     public IReadOnlyShapeVectorData? GetShapeData(KeyFrameTime frameTime)
@@ -692,8 +698,16 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
 
     public void VectorShapeChanged()
     {
-        Type? currentType = GetShapeData(
-            Document.AnimationDataViewModel.ActiveFrameTime)?.GetType();
+        var shapeData = GetShapeData(Document.AnimationDataViewModel.ActiveFrameTime);
+
+        // TODO: Remove?
+        /*
+        var shapeExecutor = Document.TryGetExecutorFeature<IShapeModifierExecutor>();
+
+        shapeExecutor?.ShapeUpdatedExternally(shapeData);
+        */
+
+        Type? currentType = shapeData?.GetType();
 
         if (lastVectorType != currentType)
         {

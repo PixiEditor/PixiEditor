@@ -17,7 +17,6 @@ public class DocumentChangeTracker : IDisposable
     public bool HasSavedUndo => undoStack.Any();
     public bool HasSavedRedo => redoStack.Any();
     public bool IsRunning => running;
-    public bool HasActiveUpdateableChange => activeUpdateableChange is not null;
 
     private Queue<(ActionSource, IAction)> queue = new();
     private DateTime? carryOverTime;
@@ -39,9 +38,8 @@ public class DocumentChangeTracker : IDisposable
     }
 
     public bool IsDisposed => disposed;
-    public Guid? ActiveUpdateableChangeToken => activeUpdateableChange?.ChangeGuid;
 
-    private UpdateableChange? activeUpdateableChange = null;
+    private Dictionary<Guid, UpdateableChange>? activeUpdateableChanges = new Dictionary<Guid, UpdateableChange>();
     private List<(ActionSource source, Change change)>? activePacket = null;
 
     private Stack<(ActionSource source, List<Change> changes)> undoStack = new();
@@ -53,15 +51,12 @@ public class DocumentChangeTracker : IDisposable
             throw new InvalidOperationException("Something is currently being processed");
 
         using var _ = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
-        if (activeUpdateableChange != null)
+
+        if (activeUpdateableChanges != null)
         {
-            try
+            foreach (var updateableChange in activeUpdateableChanges)
             {
-                activeUpdateableChange.Apply(document, false, out var _);
-            }
-            catch (Exception e)
-            {
-                Trace.WriteLine($"Failed to apply active updateable change {activeUpdateableChange}: {e}");
+                ApplyUpdateableChange(updateableChange.Value);
             }
         }
 
@@ -71,7 +66,13 @@ public class DocumentChangeTracker : IDisposable
 
         document.Dispose();
 
-        activeUpdateableChange?.Dispose();
+        if (activeUpdateableChanges != null)
+        {
+            foreach (var updateableChange in activeUpdateableChanges)
+            {
+                updateableChange.Value?.Dispose();
+            }
+        }
 
         if (activePacket != null)
         {
@@ -161,7 +162,7 @@ public class DocumentChangeTracker : IDisposable
     {
         if (undoStack.Count == 0)
             return new List<IChangeInfo>();
-        if (activePacket is not null || activeUpdateableChange is not null)
+        if (activePacket is not null || activeUpdateableChanges is { Count: > 0 })
         {
             Trace.WriteLine(
                 "Attempted to undo while there is an active updateable change or an unfinished undo packet");
@@ -179,8 +180,8 @@ public class DocumentChangeTracker : IDisposable
             {
                 changePacket.changes[i].Revert(document).Switch(
                     (None _) => { },
-                    (IChangeInfo info) => changeInfos.Add(info),
-                    (List<IChangeInfo> infos) => changeInfos.AddRange(infos));
+                    changeInfos.Add,
+                    changeInfos.AddRange);
             }
 
             if (changePacket.source == ActionSource.User)
@@ -198,7 +199,7 @@ public class DocumentChangeTracker : IDisposable
     {
         if (redoStack.Count == 0)
             return new List<IChangeInfo>();
-        if (activePacket is not null || activeUpdateableChange is not null)
+        if (activePacket is not null || activeUpdateableChanges is { Count: > 0 })
         {
             Trace.WriteLine(
                 "Attempted to redo while there is an active updateable change or an unfinished undo packet");
@@ -233,7 +234,7 @@ public class DocumentChangeTracker : IDisposable
 
     private void DeleteAllChanges()
     {
-        if (activeUpdateableChange is not null || activePacket is not null)
+        if (activePacket is not null || activeUpdateableChanges is { Count: > 0 })
         {
             Trace.WriteLine(
                 "Attempted to delete all changes while there is an active updateable change or an unfinished undo packet");
@@ -259,30 +260,26 @@ public class DocumentChangeTracker : IDisposable
     private OneOf<None, IChangeInfo, List<IChangeInfo>> ProcessMakeChangeAction(IMakeChangeAction act,
         ActionSource source)
     {
-        if (activeUpdateableChange is not null && activeUpdateableChange is not InterruptableUpdateableChange)
+        if (activeUpdateableChanges is { Count: > 0 } &&
+            activeUpdateableChanges.Any(x => x.Value is not InterruptableUpdateableChange))
         {
-            Trace.WriteLine($"Attempted to execute make change action {act} while {activeUpdateableChange} is active");
+            Trace.WriteLine(
+                $"Attempted to execute make change action {act} while {activeUpdateableChanges.Count} updateable changes are active");
             return new None();
         }
 
         bool ignoreInUndo = false;
         System.Collections.Generic.List<IChangeInfo> changeInfos = new();
 
-        if (activeUpdateableChange is InterruptableUpdateableChange interruptable)
+        if (activeUpdateableChanges != null)
         {
-            var applyInfo = interruptable.Apply(document, false, out ignoreInUndo);
-            if (!ignoreInUndo)
-                AddToUndo(interruptable, source);
-            else
-                interruptable.Dispose();
-
-            applyInfo.Switch(
-                static (None _) => { },
-                (IChangeInfo info) => changeInfos.Add(info),
-                (List<IChangeInfo> infos) => changeInfos.AddRange(infos));
-
-            activeUpdateableChange = null;
+            foreach (var updateableChange in activeUpdateableChanges)
+            {
+                TryInterruptUpdateable(source, changeInfos, updateableChange.Value);
+            }
         }
+
+        activeUpdateableChanges = null;
 
         var change = act.CreateCorrespondingChange();
         var validationResult = change.InitializeAndValidate(document);
@@ -307,61 +304,103 @@ public class DocumentChangeTracker : IDisposable
         return changeInfos;
     }
 
+    private bool TryInterruptUpdateable(ActionSource source, List<IChangeInfo> changeInfos,
+        UpdateableChange? updateableChange)
+    {
+        bool ignoreInUndo;
+        if (updateableChange is InterruptableUpdateableChange interruptable)
+        {
+            var applyInfo = interruptable.Apply(document, false, out ignoreInUndo);
+            if (!ignoreInUndo)
+                AddToUndo(interruptable, source);
+            else
+                interruptable.Dispose();
+
+            applyInfo.Switch(
+                static (None _) => { },
+                changeInfos.Add,
+                changeInfos.AddRange);
+            return true;
+        }
+
+        return false;
+    }
+
     private OneOf<None, IChangeInfo, List<IChangeInfo>> ProcessStartOrUpdateChangeAction(IStartOrUpdateChangeAction act,
         ActionSource source, BudgetedCall? budgetCall, out IAction? unfinishedWorkAction)
     {
         unfinishedWorkAction = null;
-        if (activeUpdateableChange is null)
+        UpdateableChange? processingUpdateableChange = null;
+        if (activeUpdateableChanges != null)
         {
-            if (CreateUpdateableChange(act, out var processStartOrUpdateChangeAction))
+            if (act.UpdateableChangeToken == null)
+            {
+                processingUpdateableChange =
+                    activeUpdateableChanges.FirstOrDefault(x => x.Value != null && act.IsChangeTypeMatching(x.Value))
+                        .Value;
+            }
+            else
+            {
+                processingUpdateableChange =
+                    activeUpdateableChanges
+                        .FirstOrDefault(x => x.Value.UpdateableChangeToken == act.UpdateableChangeToken).Value;
+            }
+        }
+
+        if (processingUpdateableChange is null)
+        {
+            if (CreateUpdateableChange(act, ref processingUpdateableChange, out var processStartOrUpdateChangeAction))
             {
                 return processStartOrUpdateChangeAction;
             }
         }
-        else if (!act.IsChangeTypeMatching(activeUpdateableChange))
+        else if (!act.IsChangeTypeMatching(processingUpdateableChange))
         {
-            if (activeUpdateableChange is InterruptableUpdateableChange)
+            if (processingUpdateableChange is InterruptableUpdateableChange)
             {
-                var applyInfo = activeUpdateableChange.Apply(document, false, out bool ignoreInUndo);
+                var applyInfo = processingUpdateableChange.Apply(document, false, out bool ignoreInUndo);
                 if (!ignoreInUndo)
-                    AddToUndo(activeUpdateableChange, source);
+                    AddToUndo(processingUpdateableChange, source);
                 else
-                    activeUpdateableChange.Dispose();
+                    processingUpdateableChange.Dispose();
 
-                activeUpdateableChange = null;
+                activeUpdateableChanges.Remove(processingUpdateableChange.UpdateableChangeToken ??
+                                               processingUpdateableChange.ChangeGuid);
+                processingUpdateableChange = null;
 
                 List<IChangeInfo> changeInfos = new();
                 applyInfo.Switch(
                     static (None _) => { },
-                    (IChangeInfo info) => changeInfos.Add(info),
-                    (List<IChangeInfo> infos) => changeInfos.AddRange(infos));
+                    changeInfos.Add,
+                    changeInfos.AddRange);
 
-                if (CreateUpdateableChange(act, out var processStartOrUpdateChangeAction))
+                if (CreateUpdateableChange(act, ref processingUpdateableChange,
+                        out var processStartOrUpdateChangeAction))
                 {
                     processStartOrUpdateChangeAction.Switch(
                         static (None _) => { },
-                        (IChangeInfo info) => changeInfos.Add(info),
-                        (List<IChangeInfo> infos) => changeInfos.AddRange(infos));
+                        changeInfos.Add,
+                        changeInfos.AddRange);
                 }
 
                 return changeInfos;
             }
 
             Trace.WriteLine(
-                $"Tried to start or update a change using action {act} while a change of type {activeUpdateableChange} is active");
+                $"Tried to start or update a change using action {act} while a change of type {processingUpdateableChange} is active");
             return new None();
         }
 
-        act.UpdateCorrespodingChange(activeUpdateableChange);
+        act.UpdateCorrespodingChange(processingUpdateableChange);
 
         IBudgetedUpdateableChange? budgetedChange = null;
-        if (activeUpdateableChange is IBudgetedUpdateableChange budgetedUpdateableChange)
+        if (processingUpdateableChange is IBudgetedUpdateableChange budgetedUpdateableChange)
         {
             budgetedUpdateableChange.Budget = budgetCall;
             budgetedChange = budgetedUpdateableChange;
         }
 
-        var applied = activeUpdateableChange.ApplyTemporarily(document);
+        var applied = processingUpdateableChange.ApplyTemporarily(document);
         if (budgetedChange != null)
         {
             if (budgetedChange.HasUnfinishedWork)
@@ -374,9 +413,12 @@ public class DocumentChangeTracker : IDisposable
     }
 
     private bool CreateUpdateableChange(IStartOrUpdateChangeAction act,
+        ref UpdateableChange? processingUpdateableChange,
         out OneOf<None, IChangeInfo, List<IChangeInfo>> processStartOrUpdateChangeAction)
     {
         var newChange = act.CreateCorrespondingChange();
+        newChange.UpdateableChangeToken = act.UpdateableChangeToken;
+
         var validationResult = newChange.InitializeAndValidate(document);
         if (!validationResult)
         {
@@ -386,7 +428,14 @@ public class DocumentChangeTracker : IDisposable
             return true;
         }
 
-        activeUpdateableChange = newChange;
+        processingUpdateableChange = newChange;
+
+        if (activeUpdateableChanges == null)
+        {
+            activeUpdateableChanges = new Dictionary<Guid, UpdateableChange>();
+        }
+
+        activeUpdateableChanges.Add(newChange.UpdateableChangeToken ?? newChange.ChangeGuid, newChange);
         processStartOrUpdateChangeAction = new None();
         return false;
     }
@@ -394,34 +443,57 @@ public class DocumentChangeTracker : IDisposable
     private OneOf<None, IChangeInfo, List<IChangeInfo>> ProcessEndChangeAction(IEndChangeAction act,
         ActionSource source)
     {
-        if (activeUpdateableChange is null)
+        if (activeUpdateableChanges == null || activeUpdateableChanges.Count == 0)
         {
             Trace.WriteLine($"Attempted to end a change using action {act} while no changes are active");
             return new None();
         }
 
-        if (!act.IsChangeTypeMatching(activeUpdateableChange))
+        UpdateableChange? targetUpdateableChange = null;
+
+        if (act.UpdateableChangeToken == null)
         {
-            Trace.WriteLine(
-                $"Trying to end a change with an action {act} while change {activeUpdateableChange} is active");
-            return new None();
+            var firstMatching = activeUpdateableChanges.FirstOrDefault(x => act.IsChangeTypeMatching(x.Value)).Value;
+            if (firstMatching == null)
+            {
+                Trace.WriteLine(
+                    $"No type matching updateable change for {act} is active. There are {activeUpdateableChanges.Count} updateable changes active.");
+                return new None();
+            }
+
+            targetUpdateableChange = firstMatching;
+        }
+        else
+        {
+            var firstMatching = activeUpdateableChanges
+                .FirstOrDefault(x => act.UpdateableChangeToken == x.Value.UpdateableChangeToken).Value;
+            if (firstMatching == null)
+            {
+                Trace.WriteLine(
+                    $"No matching updateable change for {act} with token {act.UpdateableChangeToken} is active. There are {activeUpdateableChanges.Count} updateable changes active.");
+                return new None();
+            }
+
+            targetUpdateableChange = firstMatching;
         }
 
-        if (activeUpdateableChange is IBudgetedUpdateableChange budgetedUpdateableChange)
+        if (targetUpdateableChange is IBudgetedUpdateableChange budgetedUpdateableChange)
         {
             budgetedUpdateableChange.EnsureAllWorkDone(document);
         }
 
-        var info = activeUpdateableChange.Apply(document, true, out bool ignoreInUndo);
+        var info = targetUpdateableChange.Apply(document, true, out bool ignoreInUndo);
         if (!ignoreInUndo)
-            AddToUndo(activeUpdateableChange, source);
+            AddToUndo(targetUpdateableChange, source);
         else
-            activeUpdateableChange.Dispose();
-        activeUpdateableChange = null;
+            targetUpdateableChange.Dispose();
+        activeUpdateableChanges.Remove(
+            targetUpdateableChange.UpdateableChangeToken ?? targetUpdateableChange.ChangeGuid);
         return info;
     }
 
-    private List<IChangeInfo> ProcessAction((ActionSource, IAction) action, BudgetedCall? budgetCall, out IAction unfinishedWorkAction)
+    private List<IChangeInfo> ProcessAction((ActionSource, IAction) action, BudgetedCall? budgetCall,
+        out IAction unfinishedWorkAction)
     {
         List<IChangeInfo> changeInfos = new();
 
@@ -491,7 +563,7 @@ public class DocumentChangeTracker : IDisposable
             if (sw.Elapsed > budget || unfinishedWorkAction != null)
             {
                 carryOverTime = DateTime.Now;
-                if(executed.Count > 0)
+                if (executed.Count > 0)
                     WorkCompleted?.Invoke(executed, changeInfos);
 
                 return false;
@@ -531,51 +603,19 @@ public class DocumentChangeTracker : IDisposable
             running = false;
         }
     }
-}
 
-/*public async Task<List<IChangeInfo?>> ProcessActions(List<(ActionSource, IAction)> actions)
-{
-    if (disposed)
-        throw new ObjectDisposedException(nameof(DocumentChangeTracker));
-    if (running)
-        throw new InvalidOperationException("Already currently processing");
-    try
+    private void ApplyUpdateableChange(UpdateableChange updateableChange)
     {
-        running = true;
-        var result =
-            await DrawingBackendApi.Current.RenderingDispatcher.InvokeAsync(() => ProcessActionList(actions));
-        running = false;
-        return result;
-    }
-    catch (Exception e)
-    {
-        Trace.WriteLine($"Exception while processing actions: {e}");
-        return new List<IChangeInfo?>();
-    }
-    finally
-    {
-        running = false;
+        try
+        {
+            updateableChange.Apply(document, false, out var _);
+        }
+        catch (Exception e)
+        {
+            Trace.WriteLine($"Failed to apply active updateable change {updateableChange}: {e}");
+        }
     }
 }
-
-public List<IChangeInfo?> ProcessActionsSync(IReadOnlyList<(ActionSource, IAction)> actions)
-{
-    if (disposed)
-        throw new ObjectDisposedException(nameof(DocumentChangeTracker));
-    if (running)
-        throw new InvalidOperationException("Already currently processing");
-    running = true;
-    try
-    {
-        using var _ = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
-        var result = ProcessActionList(actions);
-        return result;
-    }
-    finally
-    {
-        running = false;
-    }
-}*/
 
 public enum ActionSource
 {

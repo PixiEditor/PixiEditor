@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using System.ComponentModel;
+using Avalonia.Threading;
 using AvaloniaEdit.Utils;
 using PixiEditor.Models.Handlers;
 using PixiEditor.UI.Common.Localization;
@@ -30,6 +31,7 @@ internal class PropertiesDockViewModel : DockableViewModel
     }
 
     private IPropertiesObject? currentPropertiesObject;
+    private List<IPropertiesObject> listeningObjects = new List<IPropertiesObject>();
 
     public PropertiesDockViewModel(DocumentManagerViewModel documentManagerViewModel)
     {
@@ -66,7 +68,8 @@ internal class PropertiesDockViewModel : DockableViewModel
 
     private void NewDocumentOnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DocumentViewModel.SelectedStructureMember))
+        if (e.PropertyName == nameof(DocumentViewModel.SelectedStructureMember) ||
+            e.PropertyName == nameof(DocumentViewModel.SoftSelectedStructureMembers))
         {
             if (DocumentManagerViewModel.ActiveDocument.SelectedStructureMember is IPropertiesObject propertiesObject)
             {
@@ -95,22 +98,37 @@ internal class PropertiesDockViewModel : DockableViewModel
 
     private void SetFromPropertiesObject(IPropertiesObject propertiesObject, PropertyUpdateController updateController)
     {
+        foreach (var listeningObject in listeningObjects)
+        {
+            listeningObject?.StopUpdates();
+        }
+
+        listeningObjects?.Clear();
+
         currentPropertiesObject?.StopUpdates();
         currentPropertiesObject?.PropertiesUpdated -= OnPropertiesUpdated;
         Properties = new ObservableCollection<PropertyViewModel>(propertiesObject.Properties);
         ObjectTitle = propertiesObject.LabelKey;
         currentPropertiesObject = propertiesObject;
         currentPropertiesObject?.PropertiesUpdated += OnPropertiesUpdated;
-
         currentPropertiesObject.StartUpdates(updateController);
     }
 
     private void SetCommonProperties(List<IPropertiesObject?> propertyObjects)
     {
         PropertyUpdateController controller = DocumentManagerViewModel.ActiveDocument.CreatePropertiesController();
-        foreach (var propertyObject in propertyObjects)
+        for (var index = 0; index < propertyObjects.Count; index++)
         {
-            SetFromPropertiesObject(propertyObject, controller);
+            var propertyObject = propertyObjects[index];
+            if (index == 0)
+            {
+                SetFromPropertiesObject(propertyObject, controller);
+            }
+            else
+            {
+                listeningObjects.Add(propertyObject);
+                propertyObject.StartUpdates(controller);
+            }
         }
 
         controller.Begin(propertyObjects.ToArray());
@@ -118,6 +136,37 @@ internal class PropertiesDockViewModel : DockableViewModel
 
     private void OnPropertiesUpdated(IReadOnlyCollection<PropertyViewModel> prop)
     {
+        foreach (var propertyViewModel in Properties)
+        {
+            propertyViewModel.ValueUpdated -= OnValueUpdated;
+        }
+
         Properties = new ObservableCollection<PropertyViewModel>(prop);
+
+        foreach (var propertyViewModel in Properties)
+        {
+            propertyViewModel.ValueUpdated += OnValueUpdated;
+        }
+    }
+
+    private void OnValueUpdated(PropertyViewModel source, object old, object newValue, UpdateState state)
+    {
+        foreach (var propertyObject in listeningObjects)
+        {
+            var prop = propertyObject.Properties.FirstOrDefault(x => x.Name == source.Name);
+            if (prop == source) return;
+
+            var propValue = prop.GetValue();
+            if (state == UpdateState.Updating && old is double oldNumber && newValue is double newNumber &&
+                propValue is double propNumber)
+            {
+                double delta = newNumber - oldNumber;
+                prop?.SetValue(propNumber + delta, state);
+            }
+            else
+            {
+                prop?.SetValue(newValue, state);
+            }
+        }
     }
 }

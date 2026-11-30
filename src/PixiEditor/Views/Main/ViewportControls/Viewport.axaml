@@ -162,16 +162,16 @@
                         <TextBlock HorizontalAlignment="Center"
                                    ui:Translator.Key="GRIDLINES_SIZE" Margin="0 0 0 10" />
                         <controls:SizeInput
-                            MinSize="{Binding $parent[viewportControls:Viewport].Document.MeasurementUnitBindable.Decimals, Converter={converters:MeasurementUnitToMinValueConverter}}"
+                            MinSize="0.00001"
                             Unit="{Binding $parent[viewportControls:Viewport].Document.MeasurementUnitBindable.ShortNameLocalizationKey}"
                             MeasurementConverterData="{Binding $parent[viewportControls:Viewport].Document.MeasurementConversionData}"
-                            Decimals="{Binding $parent[viewportControls:Viewport].Document.MeasurementUnitBindable.Decimals}"
+                            Decimals="4"
                             Size="{Binding GridLinesXSize, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=viewportControls:Viewport}, Mode=TwoWay}" />
                         <controls:SizeInput
-                            MinSize="{Binding $parent[viewportControls:Viewport].Document.MeasurementUnitBindable.Decimals, Converter={converters:MeasurementUnitToMinValueConverter}}"
+                            MinSize="0.00001"
                             Unit="{Binding $parent[viewportControls:Viewport].Document.MeasurementUnitBindable.ShortNameLocalizationKey}"
                             MeasurementConverterData="{Binding $parent[viewportControls:Viewport].Document.MeasurementConversionData}"
-                            Decimals="{Binding $parent[viewportControls:Viewport].Document.MeasurementUnitBindable.Decimals}"
+                            Decimals="4"
                             Size="{Binding GridLinesYSize, RelativeSource={RelativeSource Mode=FindAncestor, AncestorType=viewportControls:Viewport}, Mode=TwoWay}" />
                         <Separator />
                         <TextBlock ui:Translator.Key="RENDER_PREVIEW" />

@@ -21,10 +21,21 @@ internal abstract class PropertyViewModel : ObservableObject
         set => SetProperty(ref field, value);
     }
 
+    public event Action<PropertyViewModel, object, object, UpdateState> ValueUpdated;
+
     public PropertyViewModel(string name)
     {
         Name = name;
     }
+
+    public abstract object GetValue();
+    public abstract void SetValue(object newValue, UpdateState state);
+
+    protected void OnValueUpdated(object old, object value, UpdateState state)
+    {
+        ValueUpdated?.Invoke(this, old, value, state);
+    }
+
 }
 
 internal abstract class PropertyViewModel<T> : PropertyViewModel
@@ -36,15 +47,32 @@ internal abstract class PropertyViewModel<T> : PropertyViewModel
         get => _value;
         set
         {
+            var old = _value;
             if (SetProperty(ref _value, value))
             {
                 if (!skipNextSyncBack)
                 {
-                    SyncBack?.Invoke(value, MergeChanges ? UpdateState.Updating : UpdateState.OneShot);
+                    var state = MergeChanges ? UpdateState.Updating : UpdateState.OneShot;
+                    SyncBack?.Invoke(value, state);
+                    OnValueUpdated(old, value, state);
                 }
 
                 skipNextSyncBack = false;
             }
+        }
+    }
+
+    public override object GetValue()
+    {
+        return Value;
+    }
+
+    public override void SetValue(object newValue, UpdateState state)
+    {
+        if (newValue is T tVal)
+        {
+            SetValueWithoutSyncBack(tVal);
+            SyncBack?.Invoke(tVal, UpdateState.Updating);
         }
     }
 

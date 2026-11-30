@@ -89,6 +89,7 @@ $@"namespace PixiEditor.ChangeableDocument.Actions.Generated;
 
 public record class {actionName} : PixiEditor.ChangeableDocument.Actions.IEndChangeAction
 {{
+    public Guid? UpdateableChangeToken {{ get; set; }} = null;
     bool PixiEditor.ChangeableDocument.Actions.IEndChangeAction.IsChangeTypeMatching(PixiEditor.ChangeableDocument.Changes.Change change)
     {{
         return change is {changeConstructorInfo.ContainingClass.NameWithNamespace};
@@ -211,6 +212,7 @@ public record class {actionName} : PixiEditor.ChangeableDocument.Actions.IEndCha
 
     private static void AppendProperties(StringBuilder sb, List<TypeWithName> properties)
     {
+        sb.AppendLine("public Guid? UpdateableChangeToken { get; set; } = null;");
         foreach (var typeWithName in properties)
         {
             sb.AppendLine($"public {typeWithName.TypeWithNamespace}{(typeWithName.Nullable ? "?" : "")} {typeWithName.Name} {{ get; init; }}");

@@ -16,7 +16,7 @@ using PixiEditor.Models.Handlers.Toolbars;
 
 namespace PixiEditor.Models.DocumentModels.UpdateableChangeExecutors;
 
-internal class VectorEllipseToolExecutor : DrawableShapeToolExecutor<IVectorEllipseToolHandler>
+internal class VectorEllipseToolExecutor : DrawableShapeToolExecutor<IVectorEllipseToolHandler>, IShapeModifierExecutor
 {
     public override ExecutorType Type => ExecutorType.ToolLinked;
     protected override DocumentTransformMode TransformMode => DocumentTransformMode.Scale_Rotate_Shear_NoPerspective;
@@ -144,9 +144,15 @@ internal class VectorEllipseToolExecutor : DrawableShapeToolExecutor<IVectorElli
         return new EndSetShapeGeometry_Action();
     }
 
+    public void ShapeUpdatedExternally(IReadOnlyShapeVectorData data)
+    {
+        InitShapeData(data);
+    }
+
     public override bool IsFeatureEnabled<T>()
     {
         if (typeof(T) == typeof(IMidChangeUndoableExecutor)) return false;
+        if (typeof(T) == typeof(IShapeModifierExecutor)) return true;
         return base.IsFeatureEnabled<T>();
     }
 }

@@ -28,13 +28,13 @@ internal class PropertyUpdateController
         }
     }
 
-    // TODO: Multi updateable change system
     public void AddActions(params IAction[] action)
     {
-        if (!changeBlockActive)
+        /*if (!changeBlockActive)
         {
             internals.ActionAccumulator.StartChangeBlock();
-        }
+            changeBlockActive = true;
+        }*/
 
         internals.ActionAccumulator.AddActions(action);
     }
@@ -42,11 +42,11 @@ internal class PropertyUpdateController
     public void MarkObjectFinished(IPropertiesObject finishedObject)
     {
         objectsState[finishedObject] = true;
-        if (AllFinished())
+        /*if (AllFinished())
         {
             internals.ActionAccumulator.EndChangeBlock();
             changeBlockActive = false;
-        }
+        }*/
     }
 
     private bool AllFinished()
