@@ -8,6 +8,6 @@ internal interface IPropertiesObject
     LocalizedString LabelKey { get; }
     public IReadOnlyCollection<PropertyViewModel> Properties { get; }
     event Action<IReadOnlyCollection<PropertyViewModel>> PropertiesUpdated;
-    void StartUpdates();
+    void StartUpdates(PropertyUpdateController controller);
     void StopUpdates();
 }

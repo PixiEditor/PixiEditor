@@ -112,14 +112,15 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
 
     public bool CanLockTransparency { get; } = false;
 
+    private PropertyUpdateController? activePropertyController;
+
     public VectorLayerNodeViewModel()
     {
     }
 
     private void DocumentOnPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DocumentViewModel.MeasurementConversionData) ||
-            e.PropertyName == nameof(DocumentViewModel.MeasurementUnitBindable))
+        if (e.PropertyName is nameof(DocumentViewModel.MeasurementConversionData) or nameof(DocumentViewModel.MeasurementUnitBindable))
         {
             UpdateProperties();
         }
@@ -659,13 +660,14 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
 
         if (state is UpdateState.OneShot or UpdateState.Updating)
         {
-            Internals.ActionAccumulator.AddActions(
-                new SetShapeGeometry_Action(Id, data, VectorShapeChangeType.GeometryData));
+            activePropertyController.AddActions(
+                new SetShapeGeometry_Action(Id, data, VectorShapeChangeType.GeometryData), new EndSetShapeGeometry_Action());
         }
 
         if (state is UpdateState.OneShot or UpdateState.Finish)
         {
-            Internals.ActionAccumulator.AddFinishedActions(new EndSetShapeGeometry_Action());
+            //Internals.ActionAccumulator.AddFinishedActions(new EndSetShapeGeometry_Action());
+            activePropertyController.MarkObjectFinished(this);
         }
 
         if (state == UpdateState.Finish)
@@ -769,7 +771,6 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                         UpdateVectorProperties("Points", VecD.Zero, false);
                         UpdateVectorProperties("ControlPoints1", VecD.Zero, false);
                         UpdateVectorProperties("ControlPoints2", VecD.Zero, false);
-                        //UpdateSizeProperty("ConicWeights", 0, false);
                     }
 
                     break;
@@ -828,18 +829,20 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         return Document.TransformViewModel.TransformActive;
     }
 
-    void IPropertiesObject.StartUpdates()
+    void IPropertiesObject.StartUpdates(PropertyUpdateController updateController)
     {
         Document.PropertyChanged -= DocumentOnPropertyChanged;
         Document.PropertyChanged += DocumentOnPropertyChanged;
 
         Document.PathOverlayViewModel.SelectedPointsChanged -= SelectedPointsChanged;
         Document.PathOverlayViewModel.SelectedPointsChanged += SelectedPointsChanged;
+        activePropertyController = updateController;
     }
 
     void IPropertiesObject.StopUpdates()
     {
         Document.PropertyChanged -= DocumentOnPropertyChanged;
         Document.PathOverlayViewModel.SelectedPointsChanged -= SelectedPointsChanged;
+        activePropertyController = null;
     }
 }

@@ -296,7 +296,7 @@ internal partial class DocumentViewModel : PixiObservableObject, IDocument, IPro
     IReferenceLayerHandler IDocument.ReferenceLayerHandler => ReferenceLayerViewModel;
     IAnimationHandler IDocument.AnimationHandler => AnimationDataViewModel;
     IContextualOptionsHandler IDocument.ContextualOptionsHandler => ContextualOptionsViewModel;
-    void IPropertiesObject.StartUpdates() { }
+    void IPropertiesObject.StartUpdates(PropertyUpdateController controller) { }
     void IPropertiesObject.StopUpdates() { }
 
     public LocalizedString LabelKey => FileName;
@@ -1774,5 +1774,10 @@ internal partial class DocumentViewModel : PixiObservableObject, IDocument, IPro
         {
             IsReadOnly = true
         };
+    }
+
+    public PropertyUpdateController CreatePropertiesController()
+    {
+        return new PropertyUpdateController(Internals);
     }
 }

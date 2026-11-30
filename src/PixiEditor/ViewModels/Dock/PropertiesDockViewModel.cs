@@ -43,6 +43,7 @@ internal class PropertiesDockViewModel : DockableViewModel
         {
             e.OldDocument.PropertyChanged += NewDocumentOnPropertyChanged;
         }
+
         if (e.NewDocument == null)
         {
             Properties = new ObservableCollection<PropertyViewModel>();
@@ -69,16 +70,30 @@ internal class PropertiesDockViewModel : DockableViewModel
         {
             if (DocumentManagerViewModel.ActiveDocument.SelectedStructureMember is IPropertiesObject propertiesObject)
             {
-                SetFromPropertiesObject(propertiesObject);
+                if (DocumentManagerViewModel.ActiveDocument.SelectedMembers.Count == 1)
+                {
+                    var controller = DocumentManagerViewModel.ActiveDocument.CreatePropertiesController();
+                    SetFromPropertiesObject(propertiesObject, controller);
+                    controller.Begin(propertiesObject);
+                }
+                else
+                {
+                    var propertyObjects = DocumentManagerViewModel.ActiveDocument.SelectedMembers.Select(x =>
+                            DocumentManagerViewModel.ActiveDocument.StructureHelper.Find(x) as IPropertiesObject)
+                        .Where(x => x != null).ToList();
+                    SetCommonProperties(propertyObjects);
+                }
             }
             else
             {
-                SetFromPropertiesObject(DocumentManagerViewModel.ActiveDocument);
+                var controller = DocumentManagerViewModel.ActiveDocument.CreatePropertiesController();
+                SetFromPropertiesObject(DocumentManagerViewModel.ActiveDocument, controller);
+                controller.Begin(DocumentManagerViewModel.ActiveDocument);
             }
         }
     }
 
-    private void SetFromPropertiesObject(IPropertiesObject propertiesObject)
+    private void SetFromPropertiesObject(IPropertiesObject propertiesObject, PropertyUpdateController updateController)
     {
         currentPropertiesObject?.StopUpdates();
         currentPropertiesObject?.PropertiesUpdated -= OnPropertiesUpdated;
@@ -87,7 +102,18 @@ internal class PropertiesDockViewModel : DockableViewModel
         currentPropertiesObject = propertiesObject;
         currentPropertiesObject?.PropertiesUpdated += OnPropertiesUpdated;
 
-        currentPropertiesObject.StartUpdates();
+        currentPropertiesObject.StartUpdates(updateController);
+    }
+
+    private void SetCommonProperties(List<IPropertiesObject?> propertyObjects)
+    {
+        PropertyUpdateController controller = DocumentManagerViewModel.ActiveDocument.CreatePropertiesController();
+        foreach (var propertyObject in propertyObjects)
+        {
+            SetFromPropertiesObject(propertyObject, controller);
+        }
+
+        controller.Begin(propertyObjects.ToArray());
     }
 
     private void OnPropertiesUpdated(IReadOnlyCollection<PropertyViewModel> prop)
