@@ -266,6 +266,7 @@ public partial class NumberInput : TextBox
             {
                 _pressedRelativeX = relativeX;
             }
+
             e.Handled = true;
         }
     }
@@ -302,7 +303,12 @@ public partial class NumberInput : TextBox
         double max = (double)o.GetValue(MaxProperty);
         int decimals = (int)o.GetValue(DecimalsProperty);
 
-        return Math.Round(Math.Clamp(value, min, max), decimals);
+        if (decimals is >= 0 and < 16)
+        {
+            return Math.Round(Math.Clamp(value, min, max), decimals);
+        }
+
+        return Math.Clamp(value, min, max);
     }
 
     private static int CoerceDecimals(AvaloniaObject o, int value)
@@ -441,7 +447,15 @@ public partial class NumberInput : TextBox
             newValue += step;
         }
 
-        Value = (float)Math.Round(Math.Clamp(newValue, Min, Max), Decimals);
+        var clamped = Math.Clamp(newValue, Min, Max);
+        if (Decimals is >= 0 and < 16)
+        {
+            Value = (float)Math.Round(clamped, Decimals);
+        }
+        else
+        {
+            Value = clamped;
+        }
 
         scrollBuildup = 0;
         OnScrollAction?.Invoke();
@@ -452,7 +466,16 @@ public partial class NumberInput : TextBox
         base.OnLostFocus(e);
         if (TryParse(FormattedValue, out double value))
         {
-            Value = (float)Math.Round(Math.Clamp(value, Min, Max), Decimals);
+            var clamped = Math.Clamp(value, Min, Max);
+            if (Decimals is >= 0 and < 16)
+            {
+                Value = (float)Math.Round(clamped, Decimals);
+            }
+            else
+            {
+                Value = clamped;
+            }
+
             FormattedValue = FormatValue(Value, Decimals);
         }
         else

@@ -28,29 +28,49 @@ internal class PropertyUpdateController
         }
     }
 
-    public void AddActions(params IAction[] action)
+    public void AddActions(IPropertiesObject propertiesObject, params IAction[] action)
     {
-        /*if (!changeBlockActive)
+        if (!objectsState.ContainsKey(propertiesObject) || objectsState[propertiesObject]) return;
+
+        if (!changeBlockActive)
         {
             internals.ActionAccumulator.StartChangeBlock();
             changeBlockActive = true;
-        }*/
+        }
 
-        internals.ActionAccumulator.AddActions(action);
+        if (!AnyFinished())
+        {
+            internals.ActionAccumulator.AddActionsChangeBlockIgnore(action);
+        }
+        else
+        {
+            internals.ActionAccumulator.AddActions(action);
+        }
+    }
+
+    public void AddFinishActions(IPropertiesObject propertiesObject, params IAction[] action)
+    {
+        if (!objectsState.ContainsKey(propertiesObject) || objectsState[propertiesObject]) return;
+        internals.ActionAccumulator.AddFinishedActions(action);
     }
 
     public void MarkObjectFinished(IPropertiesObject finishedObject)
     {
         objectsState[finishedObject] = true;
-        /*if (AllFinished())
+        if (AllFinished())
         {
             internals.ActionAccumulator.EndChangeBlock();
             changeBlockActive = false;
-        }*/
+        }
     }
 
     private bool AllFinished()
     {
         return objectsState.All(x => x.Value);
+    }
+
+    private bool AnyFinished()
+    {
+        return objectsState.Any(x => x.Value);
     }
 }

@@ -81,6 +81,16 @@ internal class ActionAccumulator
         }
     }
 
+    public void AddActionsChangeBlockIgnore(params IAction[] actions)
+    {
+        foreach (var action in actions)
+        {
+            queuedActions.Add((ActionSource.User, action));
+        }
+
+        TryExecuteAccumulatedActions();
+    }
+
     public void AddActions(ActionSource actionSource, params IAction[] actions)
     {
         foreach (var action in actions)

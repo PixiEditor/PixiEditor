@@ -157,7 +157,7 @@ internal class PropertiesDockViewModel : DockableViewModel
             if (prop == source) return;
 
             var propValue = prop.GetValue();
-            if (state == UpdateState.Updating && old is double oldNumber && newValue is double newNumber &&
+            if (old is double oldNumber && newValue is double newNumber &&
                 propValue is double propNumber)
             {
                 double delta = newNumber - oldNumber;

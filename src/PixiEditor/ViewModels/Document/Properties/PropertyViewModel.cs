@@ -72,7 +72,7 @@ internal abstract class PropertyViewModel<T> : PropertyViewModel
         if (newValue is T tVal)
         {
             SetValueWithoutSyncBack(tVal);
-            SyncBack?.Invoke(tVal, UpdateState.Updating);
+            SyncBack?.Invoke(tVal, state);
         }
     }
 
@@ -86,6 +86,7 @@ internal abstract class PropertyViewModel<T> : PropertyViewModel
                 if (!value)
                 {
                     SyncBack?.Invoke(Value, UpdateState.Finish);
+                    OnValueUpdated(Value, Value, UpdateState.Finish);
                 }
             }
         }

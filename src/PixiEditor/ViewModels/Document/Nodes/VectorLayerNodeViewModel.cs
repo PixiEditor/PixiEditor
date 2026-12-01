@@ -650,40 +650,14 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
     private void UpdateGeometryData(ShapeVectorData data, UpdateState state)
     {
         if (isUpdatingProperties) return;
-
-        // TODO: Make executors (and overlays) properly respond to geometry changes outside of the executor
-        /*
-        bool wasPathOverlayActive = Document.PathOverlayViewModel.IsActive;
-        bool wasTransformOverlayActive = Document.TransformViewModel.TransformActive;
-        bool wasLineToolActive = Document.LineToolOverlayViewModel.IsEnabled;
-        bool wasTextOverlayActive = Document.TextOverlayViewModel.IsActive;
-
-        Document.PathOverlayViewModel.IsActive = false;
-        Document.TransformViewModel.TransformActive = false;
-        Document.LineToolOverlayViewModel.IsEnabled = false;
-        Document.TextOverlayViewModel.IsActive = false;
-        */
-
-        activePropertyController.AddActions(
+        activePropertyController.AddActions(this,
             new SetShapeGeometry_Action(Id, data, VectorShapeChangeType.GeometryData) { UpdateableChangeToken = Id });
 
         if (state is UpdateState.OneShot or UpdateState.Finish)
         {
-            //Internals.ActionAccumulator.AddFinishedActions(new EndSetShapeGeometry_Action());
-            activePropertyController.AddActions(new EndSetShapeGeometry_Action() { UpdateableChangeToken = Id });
+            activePropertyController.AddFinishActions(this, new EndSetShapeGeometry_Action() { UpdateableChangeToken = Id });
             activePropertyController.MarkObjectFinished(this);
         }
-
-        /*
-        if (state == UpdateState.Finish)
-        {
-            Document.LineToolOverlayViewModel.IsEnabled = wasLineToolActive;
-            Document.PathOverlayViewModel.IsActive = wasPathOverlayActive;
-            Document.TransformViewModel.TransformActive = wasTransformOverlayActive;
-            Document.TextOverlayViewModel.IsActive = wasTextOverlayActive;
-            Document.Tools.UseLastKnownTool();
-        }
-    */
     }
 
     public IReadOnlyShapeVectorData? GetShapeData(KeyFrameTime frameTime)
@@ -733,6 +707,8 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         if (isUpdatingProperties) return;
         isUpdatingProperties = true;
         var shapeData = GetShapeData(Document.AnimationDataViewModel.ActiveFrameBindable);
+        if (shapeData == null) return;
+
         if (!transformOnly)
         {
             switch (shapeData)

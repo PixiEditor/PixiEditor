@@ -17,7 +17,7 @@
                               DraggingGrabber="{Binding MergeChanges, Mode=OneWayToSource}"
                               Unit="{Binding MeasurementUnit.ShortNameLocalizationKey}"
                               MeasurementConverterData="{Binding ConverterData}"
-                              Decimals="4"
+                              Decimals="9999"
                               DraggerDeltaMode="{Binding DraggerDeltaMode}"
                               MinSize="{Binding Min}"
                               Size="{Binding Value, Mode=TwoWay}" />
