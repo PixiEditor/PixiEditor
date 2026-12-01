@@ -68,7 +68,7 @@ internal class MoveToolViewModel : ToolViewModel, IMoveToolHandler
 
     public override void UseTool(VecD pos)
     {
-        ViewModelMain.Current.DocumentManagerSubViewModel.ActiveDocument?.Operations.TransformSelectedArea(true);
+        ViewModelMain.Current.DocumentManagerSubViewModel.ActiveDocument?.Tools.UseTransformSelectedTool();
     }
 
     public override void KeyChanged(bool ctrlIsDown, bool shiftIsDown, bool altIsDown, Key argsKey)
@@ -87,7 +87,7 @@ internal class MoveToolViewModel : ToolViewModel, IMoveToolHandler
         DuplicateOnMove = false;
         var activeDoc = ViewModelMain.Current.DocumentManagerSubViewModel.ActiveDocument;
 
-        activeDoc?.Operations.TransformSelectedArea(true);
+        activeDoc?.Tools.UseTransformSelectedTool();
     }
 
     protected override void OnDeselecting(bool transient)

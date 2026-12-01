@@ -4,5 +4,5 @@ namespace PixiEditor.Models.DocumentModels.UpdateableChangeExecutors.Features;
 
 public interface IShapeModifierExecutor : IExecutorFeature
 {
-    void ShapeUpdatedExternally(IReadOnlyShapeVectorData data);
+    void ShapeUpdatedExternally();
 }

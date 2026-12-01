@@ -92,6 +92,15 @@ internal class DocumentToolsModule
         TryStartExecutor(new BrushBasedExecutor(brushBasedToolViewModel));
     }
 
+    /// <summary>
+    /// Starts a transform on the selected area
+    /// </summary>
+    /// <param name="toolLinked">Is this transform started by a tool</param>
+    public void UseTransformSelectedTool()
+    {
+        TryStartExecutor(new TransformSelectedExecutor(true));
+    }
+
     public void UseTextTool()
     {
         bool force = Internals.ChangeController.GetCurrentExecutorType() == ExecutorType.ToolLinked;

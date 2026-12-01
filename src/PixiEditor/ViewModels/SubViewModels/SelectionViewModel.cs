@@ -69,7 +69,7 @@ internal class SelectionViewModel : SubViewModel<ViewModelMain>
         Key = Key.T, Modifiers = KeyModifiers.Control, AnalyticsTrack = true)]
     public void TransformSelectedArea()
     {
-        Owner.DocumentManagerSubViewModel.ActiveDocument?.Operations.TransformSelectedArea(false);
+        Owner.DocumentManagerSubViewModel.ActiveDocument?.Operations.TransformSelectedArea();
     }
 
     [Command.Basic("PixiEditor.Selection.NudgeSelectedObjectLeft", "NUDGE_SELECTED_LEFT", "NUDGE_SELECTED_LEFT", Key = Key.Left, Parameter = new int[] { -1, 0 }, Icon = PixiPerfectIcons.ChevronLeft, CanExecute = "PixiEditor.Selection.CanNudgeSelectedObject",

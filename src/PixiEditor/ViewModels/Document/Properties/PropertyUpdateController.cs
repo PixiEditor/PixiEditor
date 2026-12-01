@@ -61,6 +61,15 @@ internal class PropertyUpdateController
         {
             internals.ActionAccumulator.EndChangeBlock();
             changeBlockActive = false;
+            ResetObjectsState();
+        }
+    }
+
+    private void ResetObjectsState()
+    {
+        foreach (var propertiesObject in objectsState)
+        {
+            objectsState[propertiesObject.Key] = false;
         }
     }
 

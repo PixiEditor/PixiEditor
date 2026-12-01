@@ -732,15 +732,14 @@ internal class DocumentOperationsModule : IDocumentOperations
     /// <summary>
     /// Starts a transform on the selected area
     /// </summary>
-    /// <param name="toolLinked">Is this transform started by a tool</param>
-    public void TransformSelectedArea(bool toolLinked)
+    public void TransformSelectedArea()
     {
-        if (Internals.ChangeController.IsBlockingChangeActive && !toolLinked)
+        if (Internals.ChangeController.IsBlockingChangeActive)
             return;
 
         Internals.ChangeController.TryStopActiveExecutor();
 
-        Internals.ChangeController.TryStartExecutor(new TransformSelectedExecutor(toolLinked));
+        Internals.ChangeController.TryStartExecutor(new TransformSelectedExecutor(false));
     }
 
     /// <summary>

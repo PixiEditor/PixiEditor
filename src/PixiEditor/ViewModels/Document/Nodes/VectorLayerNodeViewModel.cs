@@ -658,6 +658,8 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
             activePropertyController.AddFinishActions(this, new EndSetShapeGeometry_Action() { UpdateableChangeToken = Id });
             activePropertyController.MarkObjectFinished(this);
         }
+
+        Document.Tools.UseTransformSelectedTool();
     }
 
     public IReadOnlyShapeVectorData? GetShapeData(KeyFrameTime frameTime)
@@ -673,13 +675,6 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
     public void VectorShapeChanged()
     {
         var shapeData = GetShapeData(Document.AnimationDataViewModel.ActiveFrameTime);
-
-        // TODO: Remove?
-        /*
-        var shapeExecutor = Document.TryGetExecutorFeature<IShapeModifierExecutor>();
-
-        shapeExecutor?.ShapeUpdatedExternally(shapeData);
-        */
 
         Type? currentType = shapeData?.GetType();
 

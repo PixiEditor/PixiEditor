@@ -21,7 +21,7 @@ namespace PixiEditor.Models.DocumentModels.UpdateableChangeExecutors;
 #nullable enable
 internal class TransformSelectedExecutor : UpdateableChangeExecutor, ITransformableExecutor, ITransformDraggedEvent,
     IMidChangeUndoableExecutor,
-    ITransformStoppedEvent, IGuidesEditingFeature
+    ITransformStoppedEvent, IGuidesEditingFeature, IShapeModifierExecutor
 {
     private Dictionary<Guid, ShapeCorners> memberCorners = new();
     private IMoveToolHandler? tool;
@@ -397,6 +397,10 @@ internal class TransformSelectedExecutor : UpdateableChangeExecutor, ITransforma
         lastCorners = corners;
     }
 
+    public void ShapeUpdatedExternally()
+    {
+    }
+
     private void UpdateContextualOptions(ShapeCorners corners)
     {
         if (selectedMembers.Count > 1 && (document.SelectionPathBindable == null || document.SelectionPathBindable.IsEmpty) && !document.TransformHandler.LockTransform)
@@ -669,9 +673,11 @@ internal class TransformSelectedExecutor : UpdateableChangeExecutor, ITransforma
     public bool IsFeatureEnabled<T>()
     {
         Type feature = typeof(T);
-        return feature == typeof(ITransformableExecutor) && IsTransforming ||
+        return (feature == typeof(ITransformableExecutor) && IsTransforming) ||
                feature == typeof(IMidChangeUndoableExecutor) ||
-               feature == typeof(ITransformStoppedEvent) || feature == typeof(ITransformDraggedEvent)
-               || feature == typeof(IGuidesEditingFeature);
+               feature == typeof(IShapeModifierExecutor) ||
+               feature == typeof(ITransformStoppedEvent) ||
+               feature == typeof(ITransformDraggedEvent) ||
+               feature == typeof(IGuidesEditingFeature);
     }
 }
