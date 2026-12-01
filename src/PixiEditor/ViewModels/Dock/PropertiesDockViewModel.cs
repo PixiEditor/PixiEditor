@@ -1,4 +1,5 @@
 ﻿using System.Collections.ObjectModel;
+using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia.Threading;
 using AvaloniaEdit.Utils;
@@ -27,7 +28,62 @@ internal class PropertiesDockViewModel : DockableViewModel
     public ObservableCollection<PropertyViewModel> Properties
     {
         get;
-        set => SetProperty(ref field, value);
+        set
+        {
+            var old = field;
+            if (SetProperty(ref field, value))
+            {
+                if (old != null)
+                {
+                    old.CollectionChanged -= OnPropCollectionChanged;
+                    foreach (var propertyViewModel in old)
+                    {
+                        propertyViewModel.ValueUpdated -= OnValueUpdated;
+                    }
+                }
+
+                if (value != null)
+                {
+                    value.CollectionChanged += OnPropCollectionChanged;
+                    foreach (var newProp in value)
+                    {
+                        newProp.ValueUpdated += OnValueUpdated;
+                    }
+                }
+            }
+        }
+    }
+
+    private void OnPropCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        if (e.OldItems != null)
+        {
+            foreach (var item in e.OldItems)
+            {
+                if (item is PropertyViewModel propertyViewModel)
+                {
+                    propertyViewModel.ValueUpdated -= OnValueUpdated;
+                }
+            }
+        }
+
+        if (e.NewItems != null)
+        {
+            foreach (var eNewItem in e.NewItems)
+            {
+                if (eNewItem is PropertyViewModel propertyViewModel)
+                {
+                    if (e.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Replace)
+                    {
+                        propertyViewModel.ValueUpdated += OnValueUpdated;
+                    }
+                    else
+                    {
+                        propertyViewModel.ValueUpdated -= OnValueUpdated;
+                    }
+                }
+            }
+        }
     }
 
     private IPropertiesObject? currentPropertiesObject;
@@ -77,7 +133,6 @@ internal class PropertiesDockViewModel : DockableViewModel
                 {
                     var controller = DocumentManagerViewModel.ActiveDocument.CreatePropertiesController();
                     SetFromPropertiesObject(propertiesObject, controller);
-                    controller.Begin(propertiesObject);
                 }
                 else
                 {
@@ -91,7 +146,6 @@ internal class PropertiesDockViewModel : DockableViewModel
             {
                 var controller = DocumentManagerViewModel.ActiveDocument.CreatePropertiesController();
                 SetFromPropertiesObject(DocumentManagerViewModel.ActiveDocument, controller);
-                controller.Begin(DocumentManagerViewModel.ActiveDocument);
             }
         }
     }
@@ -126,27 +180,27 @@ internal class PropertiesDockViewModel : DockableViewModel
             }
             else
             {
+                AddMissingProperties(propertyObject);
                 listeningObjects.Add(propertyObject);
                 propertyObject.StartUpdates(controller);
             }
         }
+    }
 
-        controller.Begin(propertyObjects.ToArray());
+    private void AddMissingProperties(IPropertiesObject? propertyObject)
+    {
+        foreach (var property in propertyObject.Properties)
+        {
+            if (Properties.All(x => x.Name != property.Name))
+            {
+                Properties.Add(property);
+            }
+        }
     }
 
     private void OnPropertiesUpdated(IReadOnlyCollection<PropertyViewModel> prop)
     {
-        foreach (var propertyViewModel in Properties)
-        {
-            propertyViewModel.ValueUpdated -= OnValueUpdated;
-        }
-
         Properties = new ObservableCollection<PropertyViewModel>(prop);
-
-        foreach (var propertyViewModel in Properties)
-        {
-            propertyViewModel.ValueUpdated += OnValueUpdated;
-        }
     }
 
     private void OnValueUpdated(PropertyViewModel source, object old, object newValue, UpdateState state)
@@ -154,7 +208,7 @@ internal class PropertiesDockViewModel : DockableViewModel
         foreach (var propertyObject in listeningObjects)
         {
             var prop = propertyObject.Properties.FirstOrDefault(x => x.Name == source.Name);
-            if (prop == source) return;
+            if (prop == source || prop == null) continue;
 
             var propValue = prop.GetValue();
             if (old is double oldNumber && newValue is double newNumber &&

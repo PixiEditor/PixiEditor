@@ -16,17 +16,19 @@
         <dock:PropertiesDockViewModel />
     </Design.DataContext>
 
-    <StackPanel Orientation="Vertical">
-        <TextBlock localization:Translator.LocalizedString="{Binding ObjectTitle}"/>
-        <ItemsControl ItemsSource="{Binding Properties}">
-            <ItemsControl.ItemTemplate>
-                <DataTemplate DataType="{x:Type properties:PropertyViewModel}">
-                    <StackPanel Orientation="Vertical">
-                        <TextBlock localization:Translator.Key="{Binding Label}" />
-                        <ContentControl Content="{Binding}" />
-                    </StackPanel>
-                </DataTemplate>
-            </ItemsControl.ItemTemplate>
-        </ItemsControl>
-    </StackPanel>
+    <Grid RowDefinitions="Auto, *">
+        <TextBlock localization:Translator.LocalizedString="{Binding ObjectTitle}" />
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding Properties}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type properties:PropertyViewModel}">
+                        <StackPanel Orientation="Vertical">
+                            <TextBlock localization:Translator.Key="{Binding Label}" />
+                            <ContentControl Content="{Binding}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+    </Grid>
 </UserControl>

@@ -20,6 +20,8 @@ namespace PixiEditor.Models.DocumentModels;
 #nullable enable
 internal class ActionAccumulator
 {
+    public bool IsChangeBlockActive => isChangeBlockActive;
+
     private bool executing = false;
 
     private List<(ActionSource source, IAction action)> queuedActions = new();

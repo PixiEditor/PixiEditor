@@ -7,8 +7,6 @@ namespace PixiEditor.ViewModels.Document.Properties;
 internal class PropertyUpdateController
 {
     private DocumentInternalParts internals;
-    private bool begun;
-    private bool changeBlockActive;
 
     private Dictionary<IPropertiesObject, bool> objectsState = new Dictionary<IPropertiesObject, bool>();
 
@@ -17,25 +15,15 @@ internal class PropertyUpdateController
         this.internals = internals;
     }
 
-    public void Begin(params IPropertiesObject[] properties)
-    {
-        if (begun) return;
-
-        begun = true;
-        foreach (var propertiesObject in properties)
-        {
-            objectsState[propertiesObject] = false;
-        }
-    }
-
     public void AddActions(IPropertiesObject propertiesObject, params IAction[] action)
     {
-        if (!objectsState.ContainsKey(propertiesObject) || objectsState[propertiesObject]) return;
+        if (objectsState.ContainsKey(propertiesObject) && objectsState[propertiesObject]) return;
 
-        if (!changeBlockActive)
+        objectsState[propertiesObject] = false;
+
+        if (!internals.ActionAccumulator.IsChangeBlockActive)
         {
             internals.ActionAccumulator.StartChangeBlock();
-            changeBlockActive = true;
         }
 
         if (!AnyFinished())
@@ -50,7 +38,7 @@ internal class PropertyUpdateController
 
     public void AddFinishActions(IPropertiesObject propertiesObject, params IAction[] action)
     {
-        if (!objectsState.ContainsKey(propertiesObject) || objectsState[propertiesObject]) return;
+        if (objectsState.ContainsKey(propertiesObject) && objectsState[propertiesObject]) return;
         internals.ActionAccumulator.AddFinishedActions(action);
     }
 
@@ -60,17 +48,13 @@ internal class PropertyUpdateController
         if (AllFinished())
         {
             internals.ActionAccumulator.EndChangeBlock();
-            changeBlockActive = false;
             ResetObjectsState();
         }
     }
 
     private void ResetObjectsState()
     {
-        foreach (var propertiesObject in objectsState)
-        {
-            objectsState[propertiesObject.Key] = false;
-        }
+        objectsState.Clear();
     }
 
     private bool AllFinished()
