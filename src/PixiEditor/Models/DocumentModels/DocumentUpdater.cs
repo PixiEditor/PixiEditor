@@ -1201,10 +1201,7 @@ internal class DocumentUpdater
     private void ProcessTransform(TransformObject_ChangeInfo info)
     {
         IStructureMemberHandler? member = doc.StructureHelper.FindOrThrow(info.NodeGuid);
-        if (member is IVectorLayerHandler vectorLayerHandler)
-        {
-            vectorLayerHandler.TransformChanged();
-        }
+        member.TransformChanged();
     }
 
     private void ProcessDocumentDpi(DocumentDpi_ChangeInfo info)

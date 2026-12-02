@@ -67,6 +67,8 @@ internal abstract class StructureMemberViewModel<T> : NodeViewModel<T>, IStructu
         OnPropertyChanged(nameof(IsLockedBindable));
     }
 
+    public virtual void TransformChanged() { }
+
     public bool IsVisibleBindable
     {
         get => isVisible;

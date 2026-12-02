@@ -692,7 +692,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         GeometryChanged?.Invoke();
     }
 
-    public void TransformChanged()
+    public override void TransformChanged()
     {
         UpdateProperties(true);
     }

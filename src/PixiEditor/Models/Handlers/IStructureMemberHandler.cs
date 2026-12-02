@@ -33,4 +33,5 @@ internal interface IStructureMemberHandler : INodeHandler
     event PropertyChangedEventHandler PropertyChanged;
     public bool CanQuickColorChange();
     public void SetLayerLock(bool infoIsLocked);
+    void TransformChanged();
 }
