@@ -61,6 +61,7 @@ internal abstract class DrawableShapeToolExecutor<T> : SimpleShapeToolExecutor w
         colorsVM = GetHandler<IColorsHandler>();
         toolViewModel = GetHandler<T>();
         toolbar = (IFillableShapeToolbar?)toolViewModel?.Toolbar;
+        preventSettingsChange = true;
         IStructureMemberHandler? member = document?.SelectedStructureMember;
         if (colorsVM is null || toolbar is null || member is null)
             return ExecutionState.Error;
@@ -87,6 +88,7 @@ internal abstract class DrawableShapeToolExecutor<T> : SimpleShapeToolExecutor w
             document.TransformHandler.IsSizeBoxEnabled = true;
             document.TransformHandler.CanAlignToPixels = AlignToPixels;
 
+            preventSettingsChange = false;
             return ExecutionState.Success;
         }
 
@@ -97,6 +99,7 @@ internal abstract class DrawableShapeToolExecutor<T> : SimpleShapeToolExecutor w
             if (shapeData == null || !shapeIsValid)
             {
                 ActiveMode = ShapeToolMode.Preview;
+                preventSettingsChange = false;
                 return ExecutionState.Success;
             }
 
@@ -118,6 +121,7 @@ internal abstract class DrawableShapeToolExecutor<T> : SimpleShapeToolExecutor w
             ActiveMode = ShapeToolMode.Preview;
         }
 
+        preventSettingsChange = false;
         return ExecutionState.Success;
     }
 

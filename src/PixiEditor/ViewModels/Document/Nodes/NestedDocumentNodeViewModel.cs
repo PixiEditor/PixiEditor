@@ -5,12 +5,14 @@ using CommunityToolkit.Mvvm.Input;
 using Drawie.Backend.Core.Numerics;
 using PixiEditor.ChangeableDocument.Actions.Generated;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Interfaces;
+using PixiEditor.Common;
 using PixiEditor.Exceptions;
 using PixiEditor.Helpers;
 using PixiEditor.Models.Dialogs;
 using PixiEditor.Models.DocumentModels.Public;
 using PixiEditor.Models.Handlers;
 using PixiEditor.UI.Common.Localization;
+using PixiEditor.ViewModels.Document.Properties;
 using PixiEditor.ViewModels.Nodes;
 using PixiEditor.ViewModels.Tools.Tools;
 using PixiEditor.Views.Dialogs;
@@ -19,7 +21,9 @@ namespace PixiEditor.ViewModels.Document.Nodes;
 
 [NodeViewModel("NESTED_DOCUMENT", "STRUCTURE", PixiPerfectIcons.File)]
 internal partial class NestedDocumentNodeViewModel :
-    StructureMemberViewModel<ChangeableDocument.Changeables.Graph.Nodes.NestedDocumentNode>, ILayerHandler, ITransformableMemberHandler
+    StructureMemberViewModel<ChangeableDocument.Changeables.Graph.Nodes.NestedDocumentNode>, ILayerHandler,
+    ITransformableMemberHandler,
+    IPropertiesObject
 {
     bool lockTransparency;
     Guid? referenceId = null;
@@ -27,6 +31,149 @@ internal partial class NestedDocumentNodeViewModel :
 
     public Matrix3X3 TransformationMatrix => (Internals.Tracker.Document.FindMember(Id) as ITransformableObject)
         ?.TransformationMatrix ?? Matrix3X3.Identity;
+
+    public LocalizedString LabelKey => DisplayName;
+    public event Action<IReadOnlyCollection<PropertyViewModel>>? PropertiesUpdated;
+
+    private PropertyUpdateController? updateController;
+
+    public NestedDocumentNodeViewModel()
+    {
+    }
+
+    public override void OnInitialized()
+    {
+        base.OnInitialized();
+        RecreateProperties();
+    }
+
+    protected override void RecreateProperties()
+    {
+        properties.Clear();
+
+        AddMatrixComponentProperty(
+            "PositionX", "TRANSFORM_X",
+            m => m.TransX,
+            (m, value) => m with { TransX = value },
+            useMeasurement: true);
+
+        AddMatrixComponentProperty(
+            "PositionY", "TRANSFORM_Y",
+            m => m.TransY,
+            (m, value) => m with { TransY = value },
+            useMeasurement: true);
+
+        AddCustomMatrixComponentProperty(
+            "SkewX", "SKEW_X",
+            m => (float)MathEx.SkewToDegrees(m.SkewX),
+            (m, value) => m with { SkewX = MathEx.DegreesToSkew(value) }, unit: "°");
+
+        AddCustomMatrixComponentProperty(
+            "SkewY", "SKEW_Y",
+            m => (float)MathEx.SkewToDegrees(m.SkewY),
+            (m, value) => m with { SkewY = MathEx.DegreesToSkew(value) }, unit: "°");
+
+        properties.Add("Rotation", new CustomSizePropertyViewModel(
+            "Rotation", "RELATIVE_ROTATION",
+            (degrees, state) =>
+            {
+                var delta = float.DegreesToRadians((float)degrees) -
+                            (float)TransformationCorners.RectRotation;
+
+                var matrix = TransformationMatrix.PostConcat(
+                    Matrix3X3.CreateRotation(
+                        delta,
+                        (float)TransformationCorners.RectCenter.X,
+                        (float)TransformationCorners.RectCenter.Y));
+
+                ApplyTransformation(matrix, state);
+            },
+            TransformationCorners.RectRotation)
+        {
+            Min = double.MinValue,
+            Unit = "°",
+            ConverterData = Document.MeasurementConversionData,
+            MeasurementUnit = Document.MeasurementUnitBindable
+        });
+    }
+
+    private void AddMatrixComponentProperty(string name, string localizationKey,
+        Func<Matrix3X3, float> getter,
+        Func<Matrix3X3, float, Matrix3X3> setter,
+        bool useMeasurement = false)
+    {
+        var property = new SizePropertyViewModel(
+            name,
+            localizationKey,
+            (value, state) =>
+            {
+                var matrix = setter(TransformationMatrix, (float)value);
+                ApplyTransformation(matrix, state);
+            },
+            getter(TransformationMatrix)) { Min = double.MinValue };
+
+        if (useMeasurement)
+        {
+            property.ConverterData = Document.MeasurementConversionData;
+            property.MeasurementUnit = Document.MeasurementUnitBindable;
+        }
+
+        properties.Add(name, property);
+    }
+
+    private void AddCustomMatrixComponentProperty(string name, string localizationKey,
+        Func<Matrix3X3, float> getter,
+        Func<Matrix3X3, float, Matrix3X3> setter,
+        bool useMeasurement = false, string unit = "px")
+    {
+        var property = new CustomSizePropertyViewModel(
+            name,
+            localizationKey,
+            (value, state) =>
+            {
+                var matrix = setter(TransformationMatrix, (float)value);
+                ApplyTransformation(matrix, state);
+            },
+            getter(TransformationMatrix)) { Min = double.MinValue, Unit = unit };
+
+        if (useMeasurement)
+        {
+            property.ConverterData = Document.MeasurementConversionData;
+            property.MeasurementUnit = Document.MeasurementUnitBindable;
+        }
+
+        properties.Add(name, property);
+    }
+
+    private void ApplyTransformation(Matrix3X3 matrix, UpdateState state)
+    {
+        updateController.AddActions(
+            this,
+            new SetTransformationMatrix_Action(matrix, Id) { UpdateableChangeToken = Id });
+
+        if (state is UpdateState.OneShot or UpdateState.Finish)
+        {
+            updateController.AddFinishActions(
+                this,
+                new EndSetTransformationMatrix_Action { UpdateableChangeToken = Id });
+
+            updateController.MarkObjectFinished(this);
+        }
+
+        Document.Tools.UseTransformSelectedTool();
+    }
+
+    public override void TransformChanged()
+    {
+        var matrix = TransformationMatrix;
+
+        UpdateSizeProperty("Position_X", matrix.TransX);
+        UpdateSizeProperty("Position_Y", matrix.TransY);
+        UpdateSizeProperty("Skew_X", MathEx.SkewToDegrees(matrix.SkewX));
+        UpdateSizeProperty("Skew_Y", MathEx.SkewToDegrees(matrix.SkewY));
+        UpdateSizeProperty("Rotation",
+            double.RadiansToDegrees(TransformationCorners.RectRotation));
+    }
 
     public void SetLockTransparency(bool lockTransparency)
     {
@@ -99,10 +246,12 @@ internal partial class NestedDocumentNodeViewModel :
                     fullSelectedPath = await RelinkFolder(desktop);
                 }
 
-                Internals.ActionAccumulator.AddFinishedActions(new ChangeDocumentReferenceFilePath_Action(Id, fullSelectedPath), new InvokeAction_PassthroughAction(() =>
-                {
-                    ViewModelMain.Current.DocumentManagerSubViewModel.ReloadDocumentReference(Id, fullSelectedPath);
-                }));
+                Internals.ActionAccumulator.AddFinishedActions(
+                    new ChangeDocumentReferenceFilePath_Action(Id, fullSelectedPath),
+                    new InvokeAction_PassthroughAction(() =>
+                    {
+                        ViewModelMain.Current.DocumentManagerSubViewModel.ReloadDocumentReference(Id, fullSelectedPath);
+                    }));
             }
         }
         catch (Exception e)
@@ -198,5 +347,15 @@ internal partial class NestedDocumentNodeViewModel :
     public override bool CanQuickColorChange()
     {
         return false;
+    }
+
+    void IPropertiesObject.StartUpdates(PropertyUpdateController controller)
+    {
+        updateController = controller;
+    }
+
+    void IPropertiesObject.StopUpdates()
+    {
+        updateController = null;
     }
 }

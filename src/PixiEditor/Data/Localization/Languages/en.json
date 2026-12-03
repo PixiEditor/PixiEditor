@@ -1739,5 +1739,7 @@
   "CONIC_WEIGHT": "Conic Weight",
   "POINTS_X": "Move X by",
   "POINTS_Y": "Move Y by",
-  "CONIC_WEIGHTS": "Conic Weights"
+  "CONIC_WEIGHTS": "Conic Weights",
+  "TRANSFORM_X": "Transform X (Absolute)",
+  "TRANSFORM_Y": "Transform Y (Absolute)"
 }

@@ -9,6 +9,7 @@ using PixiEditor.ChangeableDocument.Changeables.Graph.Interfaces.Shapes;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.Shapes.Data;
 using PixiEditor.ChangeableDocument.Changes.Vectors;
+using PixiEditor.Common;
 using PixiEditor.Models.DocumentModels.UpdateableChangeExecutors;
 using PixiEditor.Models.DocumentModels.UpdateableChangeExecutors.Features;
 using PixiEditor.Models.Handlers;
@@ -32,7 +33,6 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
     private IReadOnlyVectorNode? cachedNode;
     private bool isUpdatingProperties;
 
-    private Dictionary<string, PropertyViewModel> properties = new();
 
     private readonly Dictionary<Type, Type> quickToolsMap = new()
     {
@@ -128,7 +128,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         }
     }
 
-    private void RecreateProperties()
+    protected override void RecreateProperties()
     {
         if (Document == null)
             return;
@@ -148,7 +148,10 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "Y",
                     rectangle.Center,
                     (data, state) => ((RectangleVectorData)data).Center,
-                    (data, value, state) => ((RectangleVectorData)data).Center = value,
+                    (data, value, state) =>
+                    {
+                        ((RectangleVectorData)data).Center = value;
+                    },
                     new VecD(double.NegativeInfinity));
 
                 AddSizeProperty(
@@ -231,6 +234,13 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
 
         if (shapeData != null)
         {
+            AddVectorProperties("Position", "TRANSFORM_X", "TRANSFORM_Y",
+                new VecD(shapeData.TransformationMatrix.TransX, shapeData.TransformationMatrix.TransY),
+                (data, state) => new VecD(data.TransformationMatrix.TransX, data.TransformationMatrix.TransY),
+                (data, value, state) => data.TransformationMatrix = data.TransformationMatrix with
+                {
+                    TransX = (float)value.X, TransY = (float)value.Y
+                }, min: new VecD(double.MinValue));
             AddCustomSizeProperty("Rotation", "RELATIVE_ROTATION", shapeData.TransformationCorners.RectRotation,
                 double.MinValue, "°", 2,
                 (data, value) =>
@@ -245,6 +255,22 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                             delta,
                             (float)vector.TransformationCorners.RectCenter.X,
                             (float)vector.TransformationCorners.RectCenter.Y));
+                });
+
+            AddCustomSizeProperty("SkewX", "SKEW_X", MathEx.SkewToDegrees(shapeData.TransformationMatrix.SkewX),
+                double.MinValue, "°", 2,
+                (data, value) =>
+                {
+                    var matrix = data.TransformationMatrix;
+                    data.TransformationMatrix = matrix with { SkewX = MathEx.DegreesToSkew(value) };
+                });
+
+            AddCustomSizeProperty("SkewY", "SKEW_Y", MathEx.SkewToDegrees(shapeData.TransformationMatrix.SkewY),
+                double.MinValue, "°", 2,
+                (data, value) =>
+                {
+                    var matrix = data.TransformationMatrix;
+                    data.TransformationMatrix = matrix with { SkewY = MathEx.DegreesToSkew(value) };
                 });
         }
 
@@ -649,13 +675,14 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
 
     private void UpdateGeometryData(ShapeVectorData data, UpdateState state)
     {
-        if (isUpdatingProperties) return;
+        if (isUpdatingProperties || activePropertyController == null) return;
         activePropertyController.AddActions(this,
             new SetShapeGeometry_Action(Id, data, VectorShapeChangeType.GeometryData) { UpdateableChangeToken = Id });
 
         if (state is UpdateState.OneShot or UpdateState.Finish)
         {
-            activePropertyController.AddFinishActions(this, new EndSetShapeGeometry_Action() { UpdateableChangeToken = Id });
+            activePropertyController.AddFinishActions(this,
+                new EndSetShapeGeometry_Action() { UpdateableChangeToken = Id });
             activePropertyController.MarkObjectFinished(this);
         }
 
@@ -762,46 +789,12 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
             }
         }
 
+        UpdateVectorProperties("Position", new VecD(shapeData.TransformationMatrix.TransX, shapeData.TransformationMatrix.TransY));
         UpdateSizeProperty("Rotation", double.RadiansToDegrees(shapeData.TransformationCorners.RectRotation));
+        UpdateSizeProperty("SkewX", MathEx.SkewToDegrees(shapeData.TransformationMatrix.SkewX));
+        UpdateSizeProperty("SkewY", MathEx.SkewToDegrees(shapeData.TransformationMatrix.SkewY));
 
         isUpdatingProperties = false;
-    }
-
-    private void UpdateVectorProperties(string prefix, VecD value, bool createOnMissing = true)
-    {
-        UpdateSizeProperty($"{prefix}X", value.X, createOnMissing);
-        UpdateSizeProperty($"{prefix}Y", value.Y, createOnMissing);
-    }
-
-    private void UpdateSizeProperty(string name, double value, bool createOnMissing = true)
-    {
-        if (properties.TryGetValue(name, out var property))
-        {
-            UpdateSizeProp(property).SetValueWithoutSyncBack(value);
-        }
-        else if (createOnMissing)
-        {
-            RecreateProperties();
-        }
-    }
-
-    private PropertyViewModel<double> UpdateSizeProp(PropertyViewModel property)
-    {
-        if (property is SizePropertyViewModel sizeProp)
-        {
-            sizeProp.ConverterData = Document.MeasurementConversionData;
-            sizeProp.MeasurementUnit = Document.MeasurementUnitBindable;
-            return sizeProp;
-        }
-
-        if (property is CustomSizePropertyViewModel customSizeProp)
-        {
-            customSizeProp.ConverterData = Document.MeasurementConversionData;
-            customSizeProp.MeasurementUnit = Document.MeasurementUnitBindable;
-            return customSizeProp;
-        }
-
-        return null;
     }
 
     public override bool CanQuickColorChange()
@@ -821,6 +814,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
 
         Document.PathOverlayViewModel.SelectedPointsChanged -= SelectedPointsChanged;
         Document.PathOverlayViewModel.SelectedPointsChanged += SelectedPointsChanged;
+        activePropertyController?.MarkObjectFinished(this);
         activePropertyController = updateController;
     }
 

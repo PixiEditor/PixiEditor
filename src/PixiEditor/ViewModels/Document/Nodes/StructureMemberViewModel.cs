@@ -5,6 +5,7 @@ using PixiEditor.Helpers;
 using PixiEditor.Models.Handlers;
 using PixiEditor.Models.Layers;
 using Drawie.Numerics;
+using PixiEditor.ViewModels.Document.Properties;
 using PixiEditor.ViewModels.Nodes;
 using BlendMode = PixiEditor.ChangeableDocument.Enums.BlendMode;
 
@@ -248,6 +249,52 @@ internal abstract class StructureMemberViewModel<T> : NodeViewModel<T>, IStructu
     }
 
     IDocument IStructureMemberHandler.Document => Document;
+
+    public IReadOnlyCollection<PropertyViewModel> Properties => properties.Values;
+
+    protected Dictionary<string, PropertyViewModel> properties = new();
+
+    protected void UpdateVectorProperties(string prefix, VecD value, bool createOnMissing = true)
+    {
+        UpdateSizeProperty($"{prefix}X", value.X, createOnMissing);
+        UpdateSizeProperty($"{prefix}Y", value.Y, createOnMissing);
+    }
+
+    protected void UpdateSizeProperty(string name, double value, bool createOnMissing = true)
+    {
+        if (properties.TryGetValue(name, out var property))
+        {
+            UpdateSizeProp(property).SetValueWithoutSyncBack(value);
+        }
+        else if (createOnMissing)
+        {
+            RecreateProperties();
+        }
+    }
+
+    protected virtual void RecreateProperties()
+    {
+
+    }
+
+    private PropertyViewModel<double> UpdateSizeProp(PropertyViewModel property)
+    {
+        if (property is SizePropertyViewModel sizeProp)
+        {
+            sizeProp.ConverterData = Document.MeasurementConversionData;
+            sizeProp.MeasurementUnit = Document.MeasurementUnitBindable;
+            return sizeProp;
+        }
+
+        if (property is CustomSizePropertyViewModel customSizeProp)
+        {
+            customSizeProp.ConverterData = Document.MeasurementConversionData;
+            customSizeProp.MeasurementUnit = Document.MeasurementUnitBindable;
+            return customSizeProp;
+        }
+
+        return null;
+    }
 
     public override void Dispose()
     {

@@ -591,6 +591,13 @@ public class DocumentChangeTracker : IDisposable
         {
             using var _ = DrawingBackendApi.Current.RenderingDispatcher.EnsureContext();
             List<IChangeInfo> changeInfos = new List<IChangeInfo>();
+            // Process pending
+            while(queue.Count > 0)
+            {
+                var queueItem = queue.Dequeue();
+                changeInfos.AddRange(ProcessAction(queueItem, null, out var _));
+            }
+
             foreach (var action in toExecute)
             {
                 changeInfos.AddRange(ProcessAction(action, null, out var _));
