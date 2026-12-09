@@ -19,71 +19,16 @@ internal class PropertiesDockViewModel : DockableViewModel
 
     public DocumentManagerViewModel DocumentManagerViewModel { get; }
 
+    public ObservableCollection<PropertyGroupViewModel> PropertyGroups
+    {
+        get;
+        set => SetProperty(ref field, value);
+    } = new ObservableCollection<PropertyGroupViewModel>();
+
     public LocalizedString ObjectTitle
     {
         get;
         set => SetProperty(ref field, value);
-    }
-
-    public ObservableCollection<PropertyViewModel> Properties
-    {
-        get;
-        set
-        {
-            var old = field;
-            if (SetProperty(ref field, value))
-            {
-                if (old != null)
-                {
-                    old.CollectionChanged -= OnPropCollectionChanged;
-                    foreach (var propertyViewModel in old)
-                    {
-                        propertyViewModel.ValueUpdated -= OnValueUpdated;
-                    }
-                }
-
-                if (value != null)
-                {
-                    value.CollectionChanged += OnPropCollectionChanged;
-                    foreach (var newProp in value)
-                    {
-                        newProp.ValueUpdated += OnValueUpdated;
-                    }
-                }
-            }
-        }
-    }
-
-    private void OnPropCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
-    {
-        if (e.OldItems != null)
-        {
-            foreach (var item in e.OldItems)
-            {
-                if (item is PropertyViewModel propertyViewModel)
-                {
-                    propertyViewModel.ValueUpdated -= OnValueUpdated;
-                }
-            }
-        }
-
-        if (e.NewItems != null)
-        {
-            foreach (var eNewItem in e.NewItems)
-            {
-                if (eNewItem is PropertyViewModel propertyViewModel)
-                {
-                    if (e.Action is NotifyCollectionChangedAction.Add or NotifyCollectionChangedAction.Replace)
-                    {
-                        propertyViewModel.ValueUpdated += OnValueUpdated;
-                    }
-                    else
-                    {
-                        propertyViewModel.ValueUpdated -= OnValueUpdated;
-                    }
-                }
-            }
-        }
     }
 
     private IPropertiesObject? currentPropertiesObject;
@@ -104,14 +49,14 @@ internal class PropertiesDockViewModel : DockableViewModel
 
         if (e.NewDocument == null)
         {
-            Properties = new ObservableCollection<PropertyViewModel>();
+            PropertyGroups = new ObservableCollection<PropertyGroupViewModel>();
             ObjectTitle = "";
             currentPropertiesObject?.PropertiesUpdated -= OnPropertiesUpdated;
             currentPropertiesObject = null;
             return;
         }
 
-        Properties = new ObservableCollection<PropertyViewModel>(e.NewDocument.Properties);
+        OnPropertiesUpdated(e.NewDocument.Properties);
         ObjectTitle = e.NewDocument.LabelKey;
 
         currentPropertiesObject?.PropertiesUpdated -= OnPropertiesUpdated;
@@ -161,7 +106,7 @@ internal class PropertiesDockViewModel : DockableViewModel
 
         currentPropertiesObject?.StopUpdates();
         currentPropertiesObject?.PropertiesUpdated -= OnPropertiesUpdated;
-        Properties = new ObservableCollection<PropertyViewModel>(propertiesObject.Properties);
+        OnPropertiesUpdated(propertiesObject.Properties);
         ObjectTitle = propertiesObject.LabelKey;
         currentPropertiesObject = propertiesObject;
         currentPropertiesObject?.PropertiesUpdated += OnPropertiesUpdated;
@@ -191,36 +136,36 @@ internal class PropertiesDockViewModel : DockableViewModel
     {
         foreach (var property in propertyObject.Properties)
         {
-            if (Properties.All(x => x.Name != property.Name))
+            var matchingPropGroup = PropertyGroups.FirstOrDefault(x => x.Id == property.Category);
+            if (matchingPropGroup == null)
             {
-                Properties.Add(property);
+                matchingPropGroup = new PropertyGroupViewModel(property.Category);
+                matchingPropGroup.Properties.Add(property);
+                PropertyGroups.Add(matchingPropGroup);
+                matchingPropGroup.ListeningObjects = listeningObjects;
+            }
+            else if(matchingPropGroup.Properties.All(x => x.Name != property.Name))
+            {
+                matchingPropGroup.Properties.Add(property);
             }
         }
     }
 
     private void OnPropertiesUpdated(IReadOnlyCollection<PropertyViewModel> prop)
     {
-        Properties = new ObservableCollection<PropertyViewModel>(prop);
-    }
-
-    private void OnValueUpdated(PropertyViewModel source, object old, object newValue, UpdateState state)
-    {
-        foreach (var propertyObject in listeningObjects)
+        // TODO: diff based
+        PropertyGroups.Clear();
+        foreach (var propVM in prop)
         {
-            var prop = propertyObject.Properties.FirstOrDefault(x => x.Name == source.Name);
-            if (prop == source || prop == null) continue;
+            var matchingPropGroup = PropertyGroups.FirstOrDefault(x => x.Id == propVM.Category);
+            if (matchingPropGroup == null)
+            {
+                matchingPropGroup = new PropertyGroupViewModel(propVM.Category);
+                PropertyGroups.Add(matchingPropGroup);
+                matchingPropGroup.ListeningObjects = listeningObjects;
+            }
 
-            var propValue = prop.GetValue();
-            if (old is double oldNumber && newValue is double newNumber &&
-                propValue is double propNumber)
-            {
-                double delta = newNumber - oldNumber;
-                prop?.SetValue(propNumber + delta, state);
-            }
-            else
-            {
-                prop?.SetValue(newValue, state);
-            }
+            matchingPropGroup.Properties.Add(propVM);
         }
     }
 }

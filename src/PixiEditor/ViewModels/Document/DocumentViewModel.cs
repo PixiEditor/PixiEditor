@@ -1765,12 +1765,12 @@ internal partial class DocumentViewModel : PixiObservableObject, IDocument, IPro
 
     private void InitializeProperties()
     {
-        widthProp = new NumberPropertyViewModel("Width", "WIDTH", null, Width)
+        widthProp = new NumberPropertyViewModel("Width", "WIDTH", "DOCUMENT_INFO_CATEGORY", null, Width)
         {
             IsReadOnly = true
         };
 
-        heightProp = new NumberPropertyViewModel("Height", "HEIGHT", null, Height)
+        heightProp = new NumberPropertyViewModel("Height", "HEIGHT", "DOCUMENT_INFO_CATEGORY", null, Height)
         {
             IsReadOnly = true
         };

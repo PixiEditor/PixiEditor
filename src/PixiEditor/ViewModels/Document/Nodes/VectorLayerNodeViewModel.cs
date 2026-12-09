@@ -27,7 +27,6 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
     public LocalizedString LabelKey => DisplayName;
     public IReadOnlyCollection<PropertyViewModel> Properties { get; set; } = new List<PropertyViewModel>();
     public event Action<IReadOnlyCollection<PropertyViewModel>>? PropertiesUpdated;
-    public event Action GeometryChanged;
 
     private Type? lastVectorType;
     private IReadOnlyVectorNode? cachedNode;
@@ -146,6 +145,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "Center",
                     "X",
                     "Y",
+                    PropertyCategories.ShapeData,
                     rectangle.Center,
                     (data, state) => ((RectangleVectorData)data).Center,
                     (data, value, state) =>
@@ -157,6 +157,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                 AddSizeProperty(
                     "Width",
                     "WIDTH",
+                    PropertyCategories.ShapeData,
                     rectangle.Size.X,
                     (data, value, state) =>
                     {
@@ -167,6 +168,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                 AddSizeProperty(
                     "Height",
                     "HEIGHT",
+                    PropertyCategories.ShapeData,
                     rectangle.Size.Y,
                     (data, value, state) =>
                     {
@@ -180,6 +182,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "Start",
                     "X",
                     "Y",
+                    PropertyCategories.ShapeData,
                     line.Start,
                     (data, state) => ((LineVectorData)data).Start,
                     (data, value, state) => ((LineVectorData)data).Start = value,
@@ -189,6 +192,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "End",
                     "X",
                     "Y",
+                    PropertyCategories.ShapeData,
                     line.End,
                     (data, state) => ((LineVectorData)data).End,
                     (data, value, state) => ((LineVectorData)data).End = value,
@@ -200,17 +204,21 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     "Center",
                     "X",
                     "Y",
+                    PropertyCategories.ShapeData,
                     ellipse.Center,
                     (data, state) => ((EllipseVectorData)data).Center,
                     (data, value, state) => ((EllipseVectorData)data).Center = value,
                     new VecD(double.NegativeInfinity));
-                AddVectorProperties("Radius", "RADIUS_X", "RADIUS_Y", ellipse.Radius,
+                AddVectorProperties("Radius", "RADIUS_X", "RADIUS_Y", PropertyCategories.ShapeData,
+                    ellipse.Radius,
                     (data, state) => ((EllipseVectorData)data).Radius,
                     (data, value, state) => ((EllipseVectorData)data).Radius = value);
                 break;
 
             case TextVectorData text:
-                AddVectorProperties("Position", "POSITION_X", "POSITION_Y", text.Position,
+                AddVectorProperties("Position", "POSITION_X", "POSITION_Y",
+                    PropertyCategories.ShapeData,
+                    text.Position,
                     (data, state) => ((TextVectorData)data).Position,
                     (data, value, state) => ((TextVectorData)data).Position = value);
                 break;
@@ -235,13 +243,14 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         if (shapeData != null)
         {
             AddVectorProperties("Position", "TRANSFORM_X", "TRANSFORM_Y",
+                PropertyCategories.Transform,
                 new VecD(shapeData.TransformationMatrix.TransX, shapeData.TransformationMatrix.TransY),
                 (data, state) => new VecD(data.TransformationMatrix.TransX, data.TransformationMatrix.TransY),
                 (data, value, state) => data.TransformationMatrix = data.TransformationMatrix with
                 {
                     TransX = (float)value.X, TransY = (float)value.Y
                 }, min: new VecD(double.MinValue));
-            AddCustomSizeProperty("Rotation", "RELATIVE_ROTATION", shapeData.TransformationCorners.RectRotation,
+            AddCustomSizeProperty("Rotation", "RELATIVE_ROTATION", PropertyCategories.Transform, shapeData.TransformationCorners.RectRotation,
                 double.MinValue, "°", 2,
                 (data, value) =>
                 {
@@ -257,7 +266,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                             (float)vector.TransformationCorners.RectCenter.Y));
                 });
 
-            AddCustomSizeProperty("SkewX", "SKEW_X", MathEx.SkewToDegrees(shapeData.TransformationMatrix.SkewX),
+            AddCustomSizeProperty("SkewX", "SKEW_X", PropertyCategories.Transform, MathEx.SkewToDegrees(shapeData.TransformationMatrix.SkewX),
                 double.MinValue, "°", 2,
                 (data, value) =>
                 {
@@ -265,7 +274,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                     data.TransformationMatrix = matrix with { SkewX = MathEx.DegreesToSkew(value) };
                 });
 
-            AddCustomSizeProperty("SkewY", "SKEW_Y", MathEx.SkewToDegrees(shapeData.TransformationMatrix.SkewY),
+            AddCustomSizeProperty("SkewY", "SKEW_Y", PropertyCategories.Transform, MathEx.SkewToDegrees(shapeData.TransformationMatrix.SkewY),
                 double.MinValue, "°", 2,
                 (data, value) =>
                 {
@@ -291,6 +300,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                 "Point",
                 "POINT_X",
                 "POINT_Y",
+                PropertyCategories.ShapeData,
                 (VecD)point.Position,
                 (data, state) => (VecD?)GetPoint(pointIndex, data)?.Position ?? VecD.Zero,
                 (data, value, state) =>
@@ -312,6 +322,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
                 AddCustomSizeProperty(
                     "ConicWeight",
                     "CONIC_WEIGHT",
+                    PropertyCategories.ShapeData,
                     point.Verb.ConicWeight,
                     0.001,
                     "",
@@ -356,6 +367,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         var selected = Document.PathOverlayViewModel.ActivePoints;
 
         AddVectorProperties("Points", "POINTS_X", "POINTS_Y",
+            PropertyCategories.ShapeData,
             VecD.Zero,
             (data, state) => VecD.Zero,
             (data, value, state) =>
@@ -432,6 +444,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
             AddCustomSizeProperty(
                 "ConicWeights",
                 "CONIC_WEIGHTS",
+                PropertyCategories.ShapeData,
                 conicOfFirst,
                 0.001,
                 "",
@@ -463,6 +476,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         IReadOnlyCollection<int> selected)
     {
         AddVectorProperties(propertyName, localizationKeyX, localizationKeyY,
+            PropertyCategories.ShapeData,
             VecD.Zero,
             (data, state) => VecD.Zero,
             (data, value, state) =>
@@ -549,6 +563,7 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
             prefix,
             xLocalizationKey,
             yLocalizationKey,
+            PropertyCategories.ShapeData,
             (VecD)initialValue,
             (data, state) =>
             {
@@ -621,19 +636,20 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         string prefix,
         string xLocalizationKey,
         string yLocalizationKey,
+        string category,
         VecD value,
         Func<ShapeVectorData, UpdateState, VecD> getter,
         Action<ShapeVectorData, VecD, UpdateState> setter,
         VecD? min = null, bool draggerDeltaMode = false)
     {
-        AddSizeProperty($"{prefix}X", xLocalizationKey, value.X,
+        AddSizeProperty($"{prefix}X", xLocalizationKey, category, value.X,
             (data, x, state) =>
             {
                 var current = getter(data, state);
                 setter(data, new VecD(x, current.Y), state);
             }, min?.X ?? 0.00001, draggerDeltaMode);
 
-        AddSizeProperty($"{prefix}Y", yLocalizationKey, value.Y,
+        AddSizeProperty($"{prefix}Y", yLocalizationKey, category, value.Y,
             (data, y, state) =>
             {
                 var current = getter(data, state);
@@ -641,10 +657,10 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
             }, min?.Y ?? 0.00001, draggerDeltaMode);
     }
 
-    private void AddSizeProperty(string name, string localizationKey, double value,
+    private void AddSizeProperty(string name, string localizationKey, string category, double value,
         Action<ShapeVectorData, double, UpdateState> setter, double min = 0.00001, bool draggerDeltaMode = false)
     {
-        properties.Add(name, new SizePropertyViewModel(name, localizationKey, (newValue, state) =>
+        properties.Add(name, new SizePropertyViewModel(name, localizationKey, category, (newValue, state) =>
         {
             var cloned = (ShapeVectorData)GetShapeData(
                 Document.AnimationDataViewModel.ActiveFrameTime).Clone();
@@ -660,10 +676,10 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         });
     }
 
-    private void AddCustomSizeProperty(string name, string localizationKey, double value, double min, string unit,
+    private void AddCustomSizeProperty(string name, string localizationKey, string category, double value, double min, string unit,
         int decimals, Action<ShapeVectorData, double> setter)
     {
-        properties.Add(name, new CustomSizePropertyViewModel(name, localizationKey, (newValue, state) =>
+        properties.Add(name, new CustomSizePropertyViewModel(name, localizationKey, category, (newValue, state) =>
         {
             var cloned = (ShapeVectorData)GetShapeData(
                 Document.AnimationDataViewModel.ActiveFrameTime).Clone();
@@ -715,8 +731,6 @@ internal class VectorLayerNodeViewModel : StructureMemberViewModel<VectorLayerNo
         {
             UpdateProperties();
         }
-
-        GeometryChanged?.Invoke();
     }
 
     public override void TransformChanged()

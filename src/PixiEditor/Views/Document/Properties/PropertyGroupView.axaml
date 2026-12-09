@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:properties="clr-namespace:PixiEditor.ViewModels.Document.Properties"
+             xmlns:localization="clr-namespace:PixiEditor.UI.Common.Localization;assembly=PixiEditor.UI.Common"
+             mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
+             x:DataType="properties:PropertyGroupViewModel"
+             x:Class="PixiEditor.Views.Document.Properties.PropertyGroupView">
+    <Design.DataContext>
+        <properties:PropertyGroupViewModel />
+    </Design.DataContext>
+
+    <Border Margin="4" CornerRadius="{DynamicResource ControlCornerRadius}" Padding="4" Background="{DynamicResource ThemeBackgroundBrush1}">
+        <StackPanel Orientation="Vertical">
+            <TextBlock Classes="h5" localization:Translator.Key="{Binding Id}" />
+            <ItemsControl ItemsSource="{Binding Properties}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="{x:Type properties:PropertyViewModel}">
+                        <StackPanel Orientation="Vertical">
+                            <TextBlock localization:Translator.Key="{Binding Label}" />
+                            <ContentControl Content="{Binding}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

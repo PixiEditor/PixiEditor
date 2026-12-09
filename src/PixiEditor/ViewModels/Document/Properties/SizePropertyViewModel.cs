@@ -30,7 +30,7 @@ internal class SizePropertyViewModel : PropertyViewModel<double>
         set => SetProperty(ref field, value);
     }
 
-    public SizePropertyViewModel(string name, string label, Action<double, UpdateState> syncBack, double defaultValue = 0) : base(name, syncBack, defaultValue)
+    public SizePropertyViewModel(string name, string label, string category, Action<double, UpdateState> syncBack, double defaultValue = 0) : base(name, category, syncBack, defaultValue)
     {
         Label = label;
     }

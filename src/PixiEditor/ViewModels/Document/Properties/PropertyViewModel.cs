@@ -4,6 +4,7 @@ namespace PixiEditor.ViewModels.Document.Properties;
 
 internal abstract class PropertyViewModel : ObservableObject
 {
+    public string Category { get; }
     public string Name
     {
         get;
@@ -23,9 +24,10 @@ internal abstract class PropertyViewModel : ObservableObject
 
     public event Action<PropertyViewModel, object, object, UpdateState> ValueUpdated;
 
-    public PropertyViewModel(string name)
+    public PropertyViewModel(string name, string category)
     {
         Name = name;
+        Category = category;
     }
 
     public abstract object GetValue();
@@ -104,7 +106,7 @@ internal abstract class PropertyViewModel<T> : PropertyViewModel
         OnPropertyChanged(nameof(Value));
     }
 
-    public PropertyViewModel(string name, Action<T, UpdateState> syncBack, T defaultValue) : base(name)
+    public PropertyViewModel(string name, string category, Action<T, UpdateState> syncBack, T defaultValue) : base(name, category)
     {
         SyncBack = syncBack;
         _value = defaultValue;

@@ -75,6 +75,7 @@ internal partial class NestedDocumentNodeViewModel :
 
         properties.Add("Rotation", new CustomSizePropertyViewModel(
             "Rotation", "RELATIVE_ROTATION",
+            PropertyCategories.Transform,
             (degrees, state) =>
             {
                 var delta = float.DegreesToRadians((float)degrees) -
@@ -105,6 +106,7 @@ internal partial class NestedDocumentNodeViewModel :
         var property = new SizePropertyViewModel(
             name,
             localizationKey,
+            PropertyCategories.Transform,
             (value, state) =>
             {
                 var matrix = setter(TransformationMatrix, (float)value);
@@ -129,6 +131,7 @@ internal partial class NestedDocumentNodeViewModel :
         var property = new CustomSizePropertyViewModel(
             name,
             localizationKey,
+            PropertyCategories.Transform,
             (value, state) =>
             {
                 var matrix = setter(TransformationMatrix, (float)value);

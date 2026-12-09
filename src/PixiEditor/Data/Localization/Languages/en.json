@@ -1741,5 +1741,8 @@
   "POINTS_Y": "Move Y by",
   "CONIC_WEIGHTS": "Conic Weights",
   "TRANSFORM_X": "Transform X (Absolute)",
-  "TRANSFORM_Y": "Transform Y (Absolute)"
+  "TRANSFORM_Y": "Transform Y (Absolute)",
+  "TRANSFORM_CATEGORY": "Transform",
+  "SHAPE_DATA_CATEGORY": "Shape Data",
+  "DOCUMENT_INFO_CATEGORY": "Document Info"
 }
