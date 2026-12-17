@@ -234,6 +234,12 @@ internal class ExtractSelectedText_Change : Change
         int currentStart = 0;
         originalText.IndexOnLine(selectionStart, out int startLineIndex);
         originalText.IndexOnLine(selectionEnd, out int endLineIndex);
+        var lineRanges = new (int lineStart, int lineEnd)[originalText.Lines.Length];
+        for (int line = 0; line < lineRanges.Length; line++)
+        {
+            lineRanges[line] = originalText.GetLineStartEnd(line);
+        }
+
         int cursorPos = 0;
         int offsetPos = 0;
         int currentOffsetPos = 0;
@@ -249,7 +255,8 @@ internal class ExtractSelectedText_Change : Change
             {
                 var elem = inlineText[i];
                 bool preIncremented = false;
-                if (IsBoundary(elem, currentStart, startLineIndex, endLineIndex, cursorPos, extractEachCharacter, i))
+                if (IsBoundary(elem, currentStart, startLineIndex, endLineIndex, cursorPos, extractEachCharacter, i,
+                        lineRanges))
                 {
                     VecD offset = (VecD)glyphPositions[currentOffsetPos];
                     TrimEmpty(currentRichText);
@@ -304,11 +311,25 @@ internal class ExtractSelectedText_Change : Change
         }
     }
 
-    private bool IsBoundary(string elem, int startingPos, int startingIndex, int endingIndex, int cursorPos,
-        bool extractEachCharacter, int indexOnInline)
+    // Same lookup as RichText.IndexOnLine, over line ranges computed once per extraction
+    private static int FindLineIndex((int lineStart, int lineEnd)[] lineRanges, int cursorPos)
     {
-        originalText.IndexOnLine(cursorPos, out int lineIndex);
-        var startEnd = originalText.GetLineStartEnd(lineIndex);
+        for (int i = 0; i < lineRanges.Length; i++)
+        {
+            if (cursorPos >= lineRanges[i].lineStart && cursorPos <= lineRanges[i].lineEnd)
+            {
+                return i;
+            }
+        }
+
+        return lineRanges.Length - 1;
+    }
+
+    private bool IsBoundary(string elem, int startingPos, int startingIndex, int endingIndex, int cursorPos,
+        bool extractEachCharacter, int indexOnInline, (int lineStart, int lineEnd)[] lineRanges)
+    {
+        int lineIndex = FindLineIndex(lineRanges, cursorPos);
+        var startEnd = lineRanges[lineIndex];
 
         bool wasApproachingSelection = startingPos < selectionStart;
         bool wasWithinSelection = startingPos >= selectionStart && startingPos < selectionEnd;
