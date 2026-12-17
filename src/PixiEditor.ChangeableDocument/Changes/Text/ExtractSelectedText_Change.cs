@@ -19,7 +19,9 @@ internal class ExtractSelectedText_Change : Change
     private int selectionStart;
     private int selectionEnd;
     private RichText? originalText = null;
-    private List<(RichText text, VecD offset)>? subdivisions;
+    private Matrix3X3 originalTransformationMatrix;
+    private List<(RichText text, VecD offset, bool isSelected)>? subdivisions;
+    private int keptSubdivisionIndex;
     private Dictionary<Guid, VecD> originalPositions = new Dictionary<Guid, VecD>();
 
     [GenerateMakeChangeAction]
@@ -56,6 +58,7 @@ internal class ExtractSelectedText_Change : Change
         selectionEnd = maxEnd;
 
         originalText = textData.Text.Clone();
+        originalTransformationMatrix = textData.TransformationMatrix;
 
         subdivisions = GetSubdivisions(selectionStart, selectionEnd, textData.Text, extractEachCharacter);
 
@@ -68,6 +71,9 @@ internal class ExtractSelectedText_Change : Change
 
         if (subdivisions != null)
         {
+            // The original layer keeps the first unselected part, selected parts move to new layers.
+            keptSubdivisionIndex = Math.Max(subdivisions.FindIndex(x => !x.isSelected), 0);
+
             newLayerIds = new Guid[subdivisions.Count - 1];
 
             for (int i = 0; i < newLayerIds.Length; i++)
@@ -99,26 +105,12 @@ internal class ExtractSelectedText_Change : Change
 
         for (var index = subdivisions.Count - 1; index >= 0; index--)
         {
-            var subdivision = subdivisions[index];
-
-            if (index == 0)
+            if (index == keptSubdivisionIndex)
             {
-                if (node.EmbeddedShapeData is TextVectorData textVectorData)
-                {
-                    textVectorData.Text = subdivision.text;
-                    textVectorData.TransformationMatrix =
-                        textData.TransformationMatrix.PostConcat(
-                            Matrix3X3.CreateTranslation(subdivision.offset.X, subdivision.offset.Y));
-                }
-
-                var aabb = textData.TransformedVisualAABB.RoundOutwards();
-                var affected = new AffectedArea(OperationHelper.FindChunksTouchingRectangle(
-                    (RectI)aabb,
-                    ChunkyImage.FullChunkSize));
-
-                changes.Add(new VectorShape_ChangeInfo(node.Id, affected));
                 continue;
             }
+
+            var subdivision = subdivisions[index];
 
             if (node.EmbeddedShapeData.Clone() is not TextVectorData data)
             {
@@ -149,7 +141,7 @@ internal class ExtractSelectedText_Change : Change
                 }
             }
 
-            newNode.Id = newLayerIds[index - 1];
+            newNode.Id = newLayerIds[index < keptSubdivisionIndex ? index : index - 1];
 
             newNode.DisplayName = text.RawText.Length > 20
                 ? text.RawText[..20].ReplaceLineEndings("") + "..."
@@ -172,6 +164,18 @@ internal class ExtractSelectedText_Change : Change
             }
         }
 
+        var keptSubdivision = subdivisions[keptSubdivisionIndex];
+        textData.Text = keptSubdivision.text;
+        textData.TransformationMatrix = originalTransformationMatrix.PostConcat(
+            Matrix3X3.CreateTranslation(keptSubdivision.offset.X, keptSubdivision.offset.Y));
+
+        var aabb = textData.TransformedVisualAABB.RoundOutwards();
+        var affected = new AffectedArea(OperationHelper.FindChunksTouchingRectangle(
+            (RectI)aabb,
+            ChunkyImage.FullChunkSize));
+
+        changes.Add(new VectorShape_ChangeInfo(node.Id, affected));
+
         return changes;
     }
 
@@ -185,6 +189,7 @@ internal class ExtractSelectedText_Change : Change
         }
 
         textData.Text = originalText ?? default;
+        textData.TransformationMatrix = originalTransformationMatrix;
 
         List<IChangeInfo> changes = new List<IChangeInfo>();
 
@@ -217,7 +222,7 @@ internal class ExtractSelectedText_Change : Change
         return changes;
     }
 
-    private List<(RichText text, VecD offset)>? GetSubdivisions(int start, int end,
+    private List<(RichText text, VecD offset, bool isSelected)>? GetSubdivisions(int start, int end,
         RichText text, bool extractEachCharacter)
     {
         if (start == 0 && end == text.TextGlyphCount && !extractEachCharacter)
@@ -230,7 +235,7 @@ internal class ExtractSelectedText_Change : Change
             return null;
         }
 
-        var result = new List<(RichText text, VecD offset)>();
+        var result = new List<(RichText text, VecD offset, bool isSelected)>();
         int currentStart = 0;
         originalText.IndexOnLine(selectionStart, out int startLineIndex);
         originalText.IndexOnLine(selectionEnd, out int endLineIndex);
@@ -255,7 +260,7 @@ internal class ExtractSelectedText_Change : Change
                     TrimEmpty(currentRichText);
                     if (!string.IsNullOrEmpty(currentRichText.RawText))
                     {
-                        result.Add(new(currentRichText, offset));
+                        result.Add(new(currentRichText, offset, IsSelected(currentStart)));
                         currentRichText = new RichText();
                         SetupRichTextInline(textInline, currentRichText);
 
@@ -286,12 +291,17 @@ internal class ExtractSelectedText_Change : Change
                 TrimEmpty(currentRichText);
                 if (!string.IsNullOrEmpty(currentRichText.RawText))
                 {
-                    result.Add(new(currentRichText, offset));
+                    result.Add(new(currentRichText, offset, IsSelected(currentStart)));
                 }
             }
         }
 
         return result;
+    }
+
+    private bool IsSelected(int subdivisionStart)
+    {
+        return subdivisionStart >= selectionStart && subdivisionStart < selectionEnd;
     }
 
     private void TrimEmpty(RichText currentRichText)
