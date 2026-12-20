@@ -7,6 +7,7 @@ using Drawie.Backend.Core.Numerics;
 using Drawie.Backend.Core.Vector;
 using Drawie.Numerics;
 using PixiEditor.ChangeableDocument.Changeables.Animations;
+using PixiEditor.ChangeableDocument.Changeables.Graph.Interfaces;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.Shapes.Data;
 using PixiEditor.ChangeableDocument.ChangeInfos.Animation;
 using PixiEditor.ChangeableDocument.ChangeInfos.Vectors;
@@ -23,6 +24,7 @@ internal class CombineStructureMembersOnto_Change : Change
     private Dictionary<int, CommittedChunkStorage> originalChunks = new();
 
     private Dictionary<int, ShapeVectorData?> originalShapes = new();
+    private Dictionary<int, Guid> mergedCelGuids = new();
 
 
     [GenerateMakeChangeAction]
@@ -104,11 +106,12 @@ internal class CombineStructureMembersOnto_Change : Change
         List<IChangeInfo> changes = new();
         var targetLayer = target.FindMemberOrThrow<StructureNode>(targetLayerGuid);
 
-        int maxFrame = GetMaxFrame(target, targetLayer);
+        changes.AddRange(ApplyToFrame(target, targetLayer, 0));
 
-        for (int frame = 0; frame < maxFrame || frame == 0; frame++)
+        foreach (var (startFrame, duration) in GetMergedCelRanges(target))
         {
-            changes.AddRange(ApplyToFrame(target, targetLayer, frame));
+            AddMergedCel(targetLayer, startFrame, duration, changes, target);
+            changes.AddRange(ApplyToFrame(target, targetLayer, startFrame));
         }
 
         ignoreInUndo = false;
@@ -122,9 +125,8 @@ internal class CombineStructureMembersOnto_Change : Change
 
         List<IChangeInfo> changes = new();
 
-        int maxFrame = GetMaxFrame(target, toDrawOn);
-
-        for (int frame = 0; frame < maxFrame || frame == 0; frame++)
+        var frames = originalChunks.Keys.Union(originalShapes.Keys);
+        foreach (var frame in frames)
         {
             changes.Add(RevertFrame(toDrawOn, frame));
         }
@@ -152,8 +154,6 @@ internal class CombineStructureMembersOnto_Change : Change
         foreach (var guid in ordererd)
         {
             var layer = target.FindMemberOrThrow<StructureNode>(guid);
-
-            AddMissingKeyFrame(targetLayer, frame, layer, changes, target);
 
             if (layer is not IRasterizable or ImageLayerNode)
                 continue;
@@ -318,64 +318,60 @@ internal class CombineStructureMembersOnto_Change : Change
         return ordered.Reverse().ToHashSet();
     }
 
-    private void AddMissingKeyFrame(StructureNode targetLayer, int frame, StructureNode layer,
-        List<IChangeInfo> changes,
-        Document target)
+    private List<(int startFrame, int duration)> GetMergedCelRanges(Document target)
     {
-        bool hasKeyframe = targetLayer.KeyFrames.Any(x => x.IsInFrame(frame));
-        if (hasKeyframe)
-            return;
-
-        if (layer is not (ImageLayerNode or VectorLayerNode))
-            return;
-
-        var keyFrameData = layer.KeyFrames.FirstOrDefault(x => x.IsInFrame(frame));
-        if (keyFrameData is null)
-            return;
-
-        KeyFrameData clonedData;
-        if (layer.GetType() == targetLayer.GetType())
+        List<KeyFrameData> cels = new();
+        foreach (var guid in layersToCombine)
         {
-            clonedData = keyFrameData.Clone(true);
+            if (target.FindMember(guid) is not ICelLayer celLayer)
+                continue;
+
+            var member = (StructureNode)celLayer;
+            cels.AddRange(member.KeyFrames.Where(x =>
+                x.IsVisible && x.Duration > 0 && x.AffectedElement == celLayer.CelDataKey));
         }
-        else if (targetLayer is ImageLayerNode imageTarget)
+
+        var boundaries = cels.SelectMany(x => new[] { x.StartFrame, x.StartFrame + x.Duration })
+            .Distinct().OrderBy(x => x).ToList();
+
+        List<(int startFrame, int duration)> ranges = new();
+        for (int i = 0; i < boundaries.Count - 1; i++)
         {
-            clonedData = new KeyFrameData(Guid.NewGuid(), keyFrameData.StartFrame, keyFrameData.Duration,
-                ImageLayerNode.ImageLayerKey)
+            int start = boundaries[i];
+            if (start > 0 && cels.Any(x => x.IsInFrame(start)))
             {
-                Data = imageTarget.CreateEmptyCelData(target.Size),
-                IsVisible = keyFrameData.IsVisible,
-            };
-        }
-        else
-        {
-            return;
-        }
-
-        targetLayer.AddFrame(keyFrameData.KeyFrameGuid, clonedData);
-
-        changes.Add(new CreateCelKeyFrame_ChangeInfo(targetLayerGuid, frame, clonedData.KeyFrameGuid, true));
-        changes.Add(new KeyFrameLength_ChangeInfo(targetLayerGuid, clonedData.StartFrame, clonedData.Duration));
-
-        target.AnimationData.AddKeyFrame(new CelKeyFrame(clonedData.KeyFrameGuid, targetLayerGuid, frame, target));
-    }
-
-    private int GetMaxFrame(Document target, StructureNode targetLayer)
-    {
-        if (targetLayer.KeyFrames.Count == 0)
-            return 0;
-
-        int maxFrame = targetLayer.KeyFrames.Max(x => x.StartFrame + x.Duration);
-        foreach (var toMerge in membersToMerge)
-        {
-            var member = target.FindMemberOrThrow<StructureNode>(toMerge);
-            if (member.KeyFrames.Count > 0)
-            {
-                maxFrame = Math.Max(maxFrame, member.KeyFrames.Max(x => x.StartFrame + x.Duration));
+                ranges.Add((start, boundaries[i + 1] - start));
             }
         }
 
-        return maxFrame;
+        return ranges;
+    }
+
+    private void AddMergedCel(StructureNode targetLayer, int startFrame, int duration, List<IChangeInfo> changes,
+        Document target)
+    {
+        if (targetLayer is not ICelLayer celLayer)
+            return;
+
+        if (!mergedCelGuids.TryGetValue(startFrame, out Guid celGuid))
+        {
+            celGuid = Guid.NewGuid();
+            mergedCelGuids[startFrame] = celGuid;
+        }
+
+        targetLayer.AddFrame(celGuid,
+            new KeyFrameData(celGuid, startFrame, duration, celLayer.CelDataKey)
+            {
+                Data = celLayer.CreateEmptyCelData(target.Size),
+            });
+
+        target.AnimationData.AddKeyFrame(new CelKeyFrame(celGuid, targetLayerGuid, startFrame, target)
+        {
+            Duration = duration
+        });
+
+        changes.Add(new CreateCelKeyFrame_ChangeInfo(targetLayerGuid, startFrame, celGuid, false));
+        changes.Add(new KeyFrameLength_ChangeInfo(celGuid, startFrame, duration));
     }
 
     private void AddChunksByTightBounds(StructureNode layer, HashSet<VecI> chunksToCombine, int frame)

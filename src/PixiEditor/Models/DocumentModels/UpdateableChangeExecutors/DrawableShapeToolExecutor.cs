@@ -416,7 +416,7 @@ internal abstract class DrawableShapeToolExecutor<T> : SimpleShapeToolExecutor w
                     if (lastRect.Size == VecD.Zero)
                     {
                         var member = document!.StructureHelper.Find(memberId);
-                        if (member is not null)
+                        if (member is not null && document.AnimationHandler.KeyFrames.All(x => x.LayerGuid != memberId))
                         {
                             internals.ActionAccumulator.AddActions(ActionSource.Automated,
                                 new DeleteStructureMember_Action(memberId));

@@ -190,6 +190,9 @@ internal class AnimationDataViewModel : ObservableObject, IAnimationHandler
 
     public KeyFrameTime ActiveFrameTime => new KeyFrameTime(ActiveFrameBindable, ActiveNormalizedTime);
 
+    public KeyFrameTime GetFrameTime(int frame) =>
+        new KeyFrameTime(frame, FramesCount > 1 ? Math.Clamp((double)(frame - 1) / (FramesCount - 1), 0, 1) : 0);
+
     public Guid? CreateCel(Guid targetLayerGuid, int frame, Guid? toCloneFrom = null,
         int? frameToCopyFrom = null, bool inheritDuration = false)
     {

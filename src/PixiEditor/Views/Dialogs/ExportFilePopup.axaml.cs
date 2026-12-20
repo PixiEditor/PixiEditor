@@ -334,7 +334,7 @@ internal partial class ExportFilePopup : PixiEditorPopup
                 }
 
                 VecI size = new VecI(SaveWidth, SaveHeight);
-                int frame = ExportFrame;
+                var frame = document.AnimationDataViewModel.GetFrameTime(ExportFrame);
                 Task.Run(() =>
                 {
                     var rendered = document.TryRenderWholeImage(frame, size, exportOutput.OriginalSize,
