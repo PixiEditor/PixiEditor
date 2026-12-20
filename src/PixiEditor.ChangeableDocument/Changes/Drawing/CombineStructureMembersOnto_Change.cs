@@ -7,6 +7,7 @@ using Drawie.Backend.Core.Numerics;
 using Drawie.Backend.Core.Vector;
 using Drawie.Numerics;
 using PixiEditor.ChangeableDocument.Changeables.Animations;
+using PixiEditor.ChangeableDocument.Changeables.Graph.Interfaces;
 using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes.Shapes.Data;
 using PixiEditor.ChangeableDocument.ChangeInfos.Animation;
 using PixiEditor.ChangeableDocument.ChangeInfos.Vectors;
@@ -22,7 +23,8 @@ internal class CombineStructureMembersOnto_Change : Change
     private Guid targetLayerGuid;
     private Dictionary<int, CommittedChunkStorage> originalChunks = new();
 
-    private Dictionary<int, VectorPath> originalPaths = new();
+    private Dictionary<int, ShapeVectorData?> originalShapes = new();
+    private Dictionary<int, Guid> mergedCelGuids = new();
 
 
     [GenerateMakeChangeAction]
@@ -104,11 +106,12 @@ internal class CombineStructureMembersOnto_Change : Change
         List<IChangeInfo> changes = new();
         var targetLayer = target.FindMemberOrThrow<StructureNode>(targetLayerGuid);
 
-        int maxFrame = GetMaxFrame(target, targetLayer);
+        changes.AddRange(ApplyToFrame(target, targetLayer, 0));
 
-        for (int frame = 0; frame < maxFrame || frame == 0; frame++)
+        foreach (var (startFrame, duration) in GetMergedCelRanges(target))
         {
-            changes.AddRange(ApplyToFrame(target, targetLayer, frame));
+            AddMergedCel(targetLayer, startFrame, duration, changes, target);
+            changes.AddRange(ApplyToFrame(target, targetLayer, startFrame));
         }
 
         ignoreInUndo = false;
@@ -122,15 +125,15 @@ internal class CombineStructureMembersOnto_Change : Change
 
         List<IChangeInfo> changes = new();
 
-        int maxFrame = GetMaxFrame(target, toDrawOn);
-
-        for (int frame = 0; frame < maxFrame || frame == 0; frame++)
+        var frames = originalChunks.Keys.Union(originalShapes.Keys);
+        foreach (var frame in frames)
         {
             changes.Add(RevertFrame(toDrawOn, frame));
         }
 
         target.AnimationData.RemoveKeyFrame(targetLayerGuid);
         originalChunks.Clear();
+        originalShapes.Clear();
         changes.Add(new DeleteKeyFrame_ChangeInfo(targetLayerGuid));
 
         return changes;
@@ -151,8 +154,6 @@ internal class CombineStructureMembersOnto_Change : Change
         foreach (var guid in ordererd)
         {
             var layer = target.FindMemberOrThrow<StructureNode>(guid);
-
-            AddMissingKeyFrame(targetLayer, frame, layer, changes, target);
 
             if (layer is not IRasterizable or ImageLayerNode)
                 continue;
@@ -194,11 +195,14 @@ internal class CombineStructureMembersOnto_Change : Change
         if (targetLayer is not VectorLayerNode vectorLayer)
             throw new InvalidOperationException("Target layer is not a vector layer");
 
+        if (frame != 0 && !vectorLayer.KeyFrames.Any(x => x.IsInFrame(frame)))
+            return new AffectedArea(new HashSet<VecI>());
+
         if (layersToCombine == null || layersToCombine.Count == 0 || toCombine == null || toCombine.Count == 0)
             return new AffectedArea(new HashSet<VecI>());
 
-        ShapeVectorData targetData = vectorLayer.EmbeddedShapeData ?? null;
-        VectorPath? targetPath = targetData?.ToPath();
+        ShapeVectorData targetData = null;
+        VectorPath? targetPath = null;
 
         var reversed = toCombine.Reverse().ToHashSet();
 
@@ -207,24 +211,21 @@ internal class CombineStructureMembersOnto_Change : Change
             if (target.FindMember(guid) is not VectorLayerNode vectorNode)
                 continue;
 
-            if (vectorNode.EmbeddedShapeData == null)
+            var memberShape = vectorNode.GetShapeAtFrame(frame);
+
+            if (memberShape == null)
                 continue;
 
-            VectorPath path = vectorNode.EmbeddedShapeData.ToPath();
+            VectorPath path = memberShape.ToPath();
 
             if (path == null)
                 continue;
 
             if (targetData == null)
             {
-                targetData = vectorNode.EmbeddedShapeData;
+                targetData = memberShape;
                 targetPath = new VectorPath();
-                targetPath.AddPath(path, vectorNode.EmbeddedShapeData.TransformationMatrix, AddPathMode.Append);
-
-                if (originalPaths.ContainsKey(frame))
-                    originalPaths[frame].Dispose();
-
-                originalPaths[frame] = new VectorPath(path);
+                targetPath.AddPath(path, memberShape.TransformationMatrix, AddPathMode.Append);
             }
             else
             {
@@ -233,11 +234,12 @@ internal class CombineStructureMembersOnto_Change : Change
                     targetPath = new VectorPath();
                 }
 
-                targetPath.AddPath(path, vectorNode.EmbeddedShapeData.TransformationMatrix, AddPathMode.Append);
-                path.Dispose();
+                targetPath.AddPath(path, memberShape.TransformationMatrix, AddPathMode.Append);
             }
+            path.Dispose();
         }
 
+        if (targetData == null) return new AffectedArea(new HashSet<VecI>());
         var clone = targetData.Clone();
         PathVectorData data;
         if (clone is not PathVectorData vectorData)
@@ -258,8 +260,9 @@ internal class CombineStructureMembersOnto_Change : Change
             data.TransformationMatrix = Matrix3X3.Identity;
             data.Path = targetPath;
         }
-
-        vectorLayer.EmbeddedShapeData = data;
+        
+        originalShapes.TryAdd(frame, vectorLayer.GetShapeAtFrame(frame));
+        vectorLayer.SetShapeAtFrame(frame, data); 
 
         return new AffectedArea(new HashSet<VecI>());
     }
@@ -315,47 +318,60 @@ internal class CombineStructureMembersOnto_Change : Change
         return ordered.Reverse().ToHashSet();
     }
 
-    private void AddMissingKeyFrame(StructureNode targetLayer, int frame, StructureNode layer,
-        List<IChangeInfo> changes,
-        Document target)
+    private List<(int startFrame, int duration)> GetMergedCelRanges(Document target)
     {
-        bool hasKeyframe = targetLayer.KeyFrames.Any(x => x.IsInFrame(frame));
-        if (hasKeyframe)
-            return;
-
-        if (layer is not ImageLayerNode)
-            return;
-
-        var keyFrameData = layer.KeyFrames.FirstOrDefault(x => x.IsInFrame(frame));
-        if (keyFrameData is null)
-            return;
-
-        var clonedData = keyFrameData.Clone(true);
-
-        targetLayer.AddFrame(keyFrameData.KeyFrameGuid, clonedData);
-
-        changes.Add(new CreateRasterKeyFrame_ChangeInfo(targetLayerGuid, frame, clonedData.KeyFrameGuid, true));
-        changes.Add(new KeyFrameLength_ChangeInfo(targetLayerGuid, clonedData.StartFrame, clonedData.Duration));
-
-        target.AnimationData.AddKeyFrame(new RasterKeyFrame(clonedData.KeyFrameGuid, targetLayerGuid, frame, target));
-    }
-
-    private int GetMaxFrame(Document target, StructureNode targetLayer)
-    {
-        if (targetLayer.KeyFrames.Count == 0)
-            return 0;
-
-        int maxFrame = targetLayer.KeyFrames.Max(x => x.StartFrame + x.Duration);
-        foreach (var toMerge in membersToMerge)
+        List<KeyFrameData> cels = new();
+        foreach (var guid in layersToCombine)
         {
-            var member = target.FindMemberOrThrow<StructureNode>(toMerge);
-            if (member.KeyFrames.Count > 0)
+            if (target.FindMember(guid) is not ICelLayer celLayer)
+                continue;
+
+            var member = (StructureNode)celLayer;
+            cels.AddRange(member.KeyFrames.Where(x =>
+                x.IsVisible && x.Duration > 0 && x.AffectedElement == celLayer.CelDataKey));
+        }
+
+        var boundaries = cels.SelectMany(x => new[] { x.StartFrame, x.StartFrame + x.Duration })
+            .Distinct().OrderBy(x => x).ToList();
+
+        List<(int startFrame, int duration)> ranges = new();
+        for (int i = 0; i < boundaries.Count - 1; i++)
+        {
+            int start = boundaries[i];
+            if (start > 0 && cels.Any(x => x.IsInFrame(start)))
             {
-                maxFrame = Math.Max(maxFrame, member.KeyFrames.Max(x => x.StartFrame + x.Duration));
+                ranges.Add((start, boundaries[i + 1] - start));
             }
         }
 
-        return maxFrame;
+        return ranges;
+    }
+
+    private void AddMergedCel(StructureNode targetLayer, int startFrame, int duration, List<IChangeInfo> changes,
+        Document target)
+    {
+        if (targetLayer is not ICelLayer celLayer)
+            return;
+
+        if (!mergedCelGuids.TryGetValue(startFrame, out Guid celGuid))
+        {
+            celGuid = Guid.NewGuid();
+            mergedCelGuids[startFrame] = celGuid;
+        }
+
+        targetLayer.AddFrame(celGuid,
+            new KeyFrameData(celGuid, startFrame, duration, celLayer.CelDataKey)
+            {
+                Data = celLayer.CreateEmptyCelData(target.Size),
+            });
+
+        target.AnimationData.AddKeyFrame(new CelKeyFrame(celGuid, targetLayerGuid, startFrame, target)
+        {
+            Duration = duration
+        });
+
+        changes.Add(new CreateCelKeyFrame_ChangeInfo(targetLayerGuid, startFrame, celGuid, false));
+        changes.Add(new KeyFrameLength_ChangeInfo(celGuid, startFrame, duration));
     }
 
     private void AddChunksByTightBounds(StructureNode layer, HashSet<VecI> chunksToCombine, int frame)
@@ -413,10 +429,9 @@ internal class CombineStructureMembersOnto_Change : Change
 
     private IChangeInfo VectorRevert(VectorLayerNode targetLayer, int frame)
     {
-        if (!originalPaths.TryGetValue(frame, out var path))
-            throw new InvalidOperationException("Original path not found");
+        if (originalShapes.TryGetValue(frame, out var shape))
+            targetLayer.SetShapeAtFrame(frame, shape);
 
-        targetLayer.EmbeddedShapeData = new PathVectorData(path);
         return new VectorShape_ChangeInfo(targetLayer.Id, new AffectedArea(new HashSet<VecI>()));
     }
 
@@ -429,11 +444,6 @@ internal class CombineStructureMembersOnto_Change : Change
 
         originalChunks.Clear();
 
-        foreach (var originalPath in originalPaths)
-        {
-            originalPath.Value.Dispose();
-        }
-
-        originalPaths.Clear();
+        originalShapes.Clear();
     }
 }
