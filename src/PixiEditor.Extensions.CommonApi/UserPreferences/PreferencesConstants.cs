@@ -29,6 +29,7 @@ public static class PreferencesConstants
     public const string NextSessionFiles = "NextSessionFiles";
 
     public const string DockLayoutData = "DockLayoutData";
+    public const string DockFloatingWindows = "DockFloatingWindows";
 
     public const string OpenDirectoryOnExport = "OpenDirectoryOnExport";
     public const bool OpenDirectoryOnExportDefault = true;

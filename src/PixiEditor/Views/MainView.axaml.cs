@@ -46,6 +46,7 @@ public partial class MainView : UserControl
         if (DataContext is ViewModelMain vm)
         {
             vm.OnStartup();
+            vm.LayoutSubViewModel.LayoutManager.RestoreFloatingWindows();
         }
     }
 
