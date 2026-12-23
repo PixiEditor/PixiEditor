@@ -4,8 +4,11 @@ using Drawie.Backend.Core.Bridge;
 using Drawie.Backend.Core.Surfaces;
 using Drawie.Backend.Core.Surfaces.PaintImpl;
 using Drawie.Numerics;
+using PixiEditor.ChangeableDocument.Changeables;
+using PixiEditor.ChangeableDocument.Changeables.Graph.Nodes;
 using PixiEditor.Models.IO;
 using PixiEditor.ViewModels;
+using PixiEditor.ViewModels.Document;
 
 namespace PixiEditor.Tests;
 
@@ -99,5 +102,36 @@ public class SvgRenderTests : FullPixiEditorTest
         }
 
         Assert.True(failedFiles.Count == 0, "Rendered SVG does not match the expected PNG for files: " + string.Join(", ", failedFiles));
+    }
+
+    [AvaloniaFact]
+    public void TestThatSvgFiltersAreRenderedInsideNestedDocument()
+    {
+        string svgFile = Path.Combine("TestFiles", "SvgRenderTests", "shadow.svg");
+        var svgDocument = ViewModelMain.Current.FileSubViewModel.OpenFromPath(svgFile);
+        VecI size = svgDocument.SizeBindable;
+
+        var hostDocument = DocumentViewModel.Build(builder => builder
+            .WithSize(size)
+            .WithSrgbColorBlending(true)
+            .WithGraph(graph =>
+            {
+                graph.WithNodeOfType<NestedDocumentNode>(out int nestedId)
+                    .WithInputValues(new Dictionary<string, object>
+                    {
+                        {
+                            NestedDocumentNode.DocumentPropertyName,
+                            new DocumentReference(null, svgDocument.Id,
+                                svgDocument.AccessInternalReadOnlyDocument().Clone())
+                        }
+                    });
+                graph.WithOutputNode(nestedId, RenderNode.OutputPropertyName);
+            }));
+
+        using var expected = svgDocument.TryRenderWholeImage(0).AsT1;
+        using var actual = hostDocument.TryRenderWholeImage(0).AsT1;
+
+        Assert.True(RenderTests.PixelCompare(actual, expected),
+            "SVG with drop shadows should look the same when it is placed as a nested document.");
     }
 }
